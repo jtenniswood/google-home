@@ -57,3 +57,7 @@ python -m unittest discover -s tests -v
 ```
 
 The tests run against a temporary Home Assistant configuration and use generated credentials and a local HTTP listener.
+
+## Releases
+
+Changes merged to `main` are published as versioned GitHub releases. HACS lists the releases when you download or upgrade Google Home Bridge. Each release increases the patch version and carries the same version in the Home Assistant manifest. To start a new minor or major version, set a higher version in the manifest before merging.
