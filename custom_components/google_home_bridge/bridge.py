@@ -104,7 +104,7 @@ class BridgeConfig(GoogleConfig):
         self.client_id = f"{GOOGLE_CLIENT_ID_PREFIX}{config[CONF_PROJECT_ID]}"
         self.device_info = DeviceInfo(
             identifiers={(DOMAIN, config[CONF_PROJECT_ID])},
-            name="Google Home Bridge",
+            name="Google Home",
             entry_type=DeviceEntryType.SERVICE,
         )
 

@@ -1,4 +1,4 @@
-"""Constants for Google Home Bridge."""
+"""Constants for Google Home."""
 
 from enum import StrEnum
 

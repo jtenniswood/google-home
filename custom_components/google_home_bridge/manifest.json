@@ -1,6 +1,6 @@
 {
   "domain": "google_home_bridge",
-  "name": "Google Home Bridge",
+  "name": "Google Home",
   "after_dependencies": [
     "google_assistant",
     "stream"

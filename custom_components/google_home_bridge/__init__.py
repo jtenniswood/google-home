@@ -1,4 +1,4 @@
-"""Set up the Google Home Bridge integration."""
+"""Set up the Google Home integration."""
 
 from http import HTTPStatus
 
