@@ -1,4 +1,4 @@
-"""A device sync control on the Google Home Bridge device page."""
+"""A device sync control on the Google Home device page."""
 
 from homeassistant.components.button import ButtonEntity
 from homeassistant.config_entries import ConfigEntry

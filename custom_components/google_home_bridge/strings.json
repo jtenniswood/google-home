@@ -1,5 +1,5 @@
 {
-  "title": "Google Home Bridge",
+  "title": "Google Home",
   "config": {
     "step": {
       "user": {
@@ -64,8 +64,8 @@
       "cannot_save_credentials": "Home Assistant could not save the credentials. Check the system logs and try again."
     },
     "abort": {
-      "already_configured": "Google Home Bridge is already set up.",
-      "already_in_progress": "Google Home Bridge setup is already open.",
+      "already_configured": "Google Home is already set up.",
+      "already_in_progress": "Google Home setup is already open.",
       "invalid_service_account": "The existing Google Home YAML key could not be read. Start setup again and choose a different key source.",
       "invalid_pin": "The existing Google Home YAML PIN must be a quoted string of digits.",
       "yaml_unavailable": "Home Assistant no longer has an active Google Home YAML setup to import."
@@ -132,10 +132,10 @@
   },
   "exceptions": {
     "credentials_unavailable": {
-      "message": "Google Home Bridge could not read its service account credentials. Open the integration's Reconfigure menu to fix the key."
+      "message": "Google Home could not read its service account credentials. Open the integration's Reconfigure menu to fix the key."
     },
     "not_loaded": {
-      "message": "Google Home Bridge is not loaded."
+      "message": "Google Home is not loaded."
     },
     "not_linked": {
       "message": "Link your account in the Google Home app first."
@@ -147,7 +147,7 @@
   "services": {
     "request_sync": {
       "name": "Sync devices with Google Home",
-      "description": "Ask Google Home to refresh the devices exposed by Google Home Bridge."
+      "description": "Ask Google Home to refresh the devices shared through this integration."
     }
   },
   "entity": {

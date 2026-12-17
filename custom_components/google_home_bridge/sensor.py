@@ -36,7 +36,7 @@ class BridgeDiagnosticSensor(SensorEntity):
         self._attr_device_info = self._bridge.device_info
 
     async def async_added_to_hass(self) -> None:
-        """Subscribe to changes from Google Home Bridge."""
+        """Subscribe to changes from Google Home."""
         await super().async_added_to_hass()
         self.async_on_remove(
             async_dispatcher_connect(
