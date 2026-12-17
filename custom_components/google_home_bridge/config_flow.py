@@ -193,7 +193,14 @@ class GoogleHomeBridgeFlow(ConfigFlow, domain=DOMAIN):
 
         errors = {}
         if user_input is not None:
-            project_id = user_input[CONF_PROJECT_ID].strip()
+            source = user_input[CONF_CREDENTIAL_SOURCE]
+            if source == SOURCE_EXISTING:
+                if SOURCE_EXISTING not in sources:
+                    return self.async_abort(reason="yaml_unavailable")
+                project_id = yaml_config[CONF_PROJECT_ID]
+            else:
+                project_id = user_input.get(CONF_PROJECT_ID, "").strip()
+
             if not PROJECT_ID.fullmatch(project_id):
                 errors[CONF_PROJECT_ID] = "invalid_project_id"
             elif reconfigure and project_id != defaults[CONF_PROJECT_ID]:
@@ -204,7 +211,6 @@ class GoogleHomeBridgeFlow(ConfigFlow, domain=DOMAIN):
                 errors[CONF_EXTERNAL_URL] = "invalid_external_url"
 
             if not errors:
-                source = user_input[CONF_CREDENTIAL_SOURCE]
                 if source == SOURCE_KEEP:
                     self._keep_credentials = True
                     self._data = {
@@ -224,7 +230,7 @@ class GoogleHomeBridgeFlow(ConfigFlow, domain=DOMAIN):
             default_source = SOURCE_EXISTING
         schema = probatio.Schema(
             {
-                probatio.Required(CONF_PROJECT_ID): TextSelector(),
+                probatio.Optional(CONF_PROJECT_ID): TextSelector(),
                 probatio.Required(CONF_EXTERNAL_URL): TextSelector(
                     TextSelectorConfig(type=TextSelectorType.URL)
                 ),
@@ -267,11 +273,13 @@ class GoogleHomeBridgeFlow(ConfigFlow, domain=DOMAIN):
         errors = {}
         if source == SOURCE_EXISTING:
             yaml_config = self.hass.data.get(CORE_YAML_CONFIG, {})
+            # Core uses the key and email from YAML independently of the GCP
+            # project recorded in the service account JSON.
             try:
                 self._credentials = await self.hass.async_add_executor_job(
                     normalize_credentials,
-                    yaml_config.get(CONF_SERVICE_ACCOUNT, {}),
-                    project_id,
+                    yaml_config[CONF_SERVICE_ACCOUNT],
+                    None,
                     yaml_config.get(CONF_SECURE_DEVICES_PIN),
                 )
             except InvalidCredentials as err:

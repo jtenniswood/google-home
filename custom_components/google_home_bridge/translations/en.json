@@ -9,6 +9,9 @@
           "project_id": "Google Cloud project ID",
           "external_url": "Public Home Assistant URL",
           "credential_source": "Service account key source"
+        },
+        "data_description": {
+          "project_id": "Required for manual setup. Import reads the project ID from your existing Google Home YAML."
         }
       },
       "reconfigure": {
@@ -65,7 +68,7 @@
       "already_in_progress": "Google Home Bridge setup is already open.",
       "invalid_service_account": "The existing Google Home YAML key could not be read. Start setup again and choose a different key source.",
       "invalid_pin": "The existing Google Home YAML PIN must be a quoted string of digits.",
-      "project_mismatch": "The existing Google Home YAML belongs to a different project."
+      "yaml_unavailable": "Home Assistant no longer has an active Google Home YAML setup to import."
     }
   },
   "options": {

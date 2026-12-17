@@ -20,7 +20,7 @@ Requires Home Assistant **2026.12.2** or later.
 
 ## Switch from Google Home YAML
 
-Keep your existing `google_assistant:` configuration in place while setting up the bridge. Use the same project ID and choose **Import the current Google Home YAML setup**. If Home Assistant has loaded your YAML, the form copies the service account, state reporting setting, exposed categories, and individual exclusions. It also preserves custom names, aliases, and room hints.
+Keep your existing `google_assistant:` configuration in place while setting up the bridge. Choose **Import the current Google Home YAML setup** to use the project ID from your existing configuration. If Home Assistant has loaded your YAML, the form copies the service account, state reporting setting, exposed categories, and individual exclusions. It also preserves custom names, aliases, and room hints.
 
 Review the entity selections, then update the cloud fulfillment URL in your existing Google project to the URL shown in the wizard. Its path is `/api/google_home_bridge`. Ask Google to sync devices or relink the test integration in the Google Home app if needed. Once you confirm the bridge works, remove the old `google_assistant:` block and restart Home Assistant.
 
