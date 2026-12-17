@@ -235,7 +235,7 @@ class GoogleHomeBridgeFlow(ConfigFlow, domain=DOMAIN):
                     CONF_EXTERNAL_URL: origin,
                     CONF_CREDENTIAL_SOURCE: source,
                 }
-                return await self.async_step_credentials()
+                return await self.async_step_link()
 
         default_source = sources[0]
         if SOURCE_EXISTING in sources:
@@ -319,11 +319,11 @@ class GoogleHomeBridgeFlow(ConfigFlow, domain=DOMAIN):
                         project_id,
                         user_input.get(CONF_SECURE_DEVICES_PIN),
                     )
+                if self.source == SOURCE_RECONFIGURE:
+                    return await self._async_finish()
             except InvalidCredentials as err:
                 errors["base"] = str(err)
             else:
-                if self.source == SOURCE_RECONFIGURE:
-                    return await self.async_step_link()
                 return await self.async_step_exposure()
 
         if source == SOURCE_SECRETS:
@@ -356,59 +356,33 @@ class GoogleHomeBridgeFlow(ConfigFlow, domain=DOMAIN):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Review what Google will be able to see and control."""
-        yaml_config = self.hass.data.get(CORE_YAML_CONFIG, {})
-        if yaml_config.get(CONF_PROJECT_ID) == self._data[CONF_PROJECT_ID]:
-            self._options = import_exposure(yaml_config)
-        if user_input is not None:
+        errors = {}
+        if user_input is None:
+            yaml_config = self.hass.data.get(CORE_YAML_CONFIG, {})
+            if yaml_config.get(CONF_PROJECT_ID) == self._data[CONF_PROJECT_ID]:
+                self._options = import_exposure(yaml_config)
+        else:
             self._options.update(user_input)
-            return await self.async_step_link()
+            try:
+                return await self._async_finish()
+            except InvalidCredentials as err:
+                errors["base"] = str(err)
         return self.async_show_form(
-            step_id="exposure", data_schema=exposure_schema(self._options)
+            step_id="exposure",
+            data_schema=exposure_schema(self._options),
+            errors=errors,
         )
 
     async def async_step_link(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Show the Google Console settings and save once the user confirms."""
-        errors = {}
-        project_id = self._data[CONF_PROJECT_ID]
+        """Show the Google Console settings before collecting credentials."""
         if user_input is not None:
-            try:
-                if self._credentials is not None:
-                    self._data[CONF_CREDENTIAL_ID] = await async_save_credentials(
-                        self.hass, self._credentials
-                    )
-            except InvalidCredentials as err:
-                errors["base"] = str(err)
-            else:
-                if self.source == SOURCE_RECONFIGURE:
-                    entry = self._get_reconfigure_entry()
-                    previous_project_id = entry.data[CONF_PROJECT_ID]
-                    self._data[CONF_ORIGINAL_PROJECT_ID] = entry.data.get(
-                        CONF_ORIGINAL_PROJECT_ID, previous_project_id
-                    )
-                    title = (
-                        project_id
-                        if entry.title == previous_project_id
-                        else entry.title
-                    )
-                    if self._keep_credentials:
-                        return self.async_update_reload_and_abort(
-                            entry, title=title, data_updates=self._data
-                        )
-                    previous_id = entry.data.get(CONF_CREDENTIAL_ID)
-                    result = self.async_update_reload_and_abort(
-                        entry, title=title, data=self._data
-                    )
-                    if previous_id and previous_id != self._data.get(
-                        CONF_CREDENTIAL_ID
-                    ):
-                        await credentials_store(self.hass, previous_id).async_remove()
-                    return result
-                return self.async_create_entry(
-                    title=project_id, data=self._data, options=self._options
-                )
+            if self._keep_credentials:
+                return await self._async_finish()
+            return await self.async_step_credentials()
 
+        project_id = self._data[CONF_PROJECT_ID]
         origin = self._data[CONF_EXTERNAL_URL]
         return self.async_show_form(
             step_id="link",
@@ -419,8 +393,35 @@ class GoogleHomeBridgeFlow(ConfigFlow, domain=DOMAIN):
                 "token_url": f"{origin}/auth/token",
                 "fulfillment_url": f"{origin}{FULFILLMENT_PATH}",
             },
-            errors=errors,
         )
+
+    async def _async_finish(self) -> ConfigFlowResult:
+        """Save the credentials and create or update the integration."""
+        project_id = self._data[CONF_PROJECT_ID]
+        if self._credentials is not None:
+            self._data[CONF_CREDENTIAL_ID] = await async_save_credentials(
+                self.hass, self._credentials
+            )
+        if self.source != SOURCE_RECONFIGURE:
+            return self.async_create_entry(
+                title=project_id, data=self._data, options=self._options
+            )
+
+        entry = self._get_reconfigure_entry()
+        previous_project_id = entry.data[CONF_PROJECT_ID]
+        self._data[CONF_ORIGINAL_PROJECT_ID] = entry.data.get(
+            CONF_ORIGINAL_PROJECT_ID, previous_project_id
+        )
+        title = project_id if entry.title == previous_project_id else entry.title
+        if self._keep_credentials:
+            return self.async_update_reload_and_abort(
+                entry, title=title, data_updates=self._data
+            )
+        previous_id = entry.data.get(CONF_CREDENTIAL_ID)
+        result = self.async_update_reload_and_abort(entry, title=title, data=self._data)
+        if previous_id and previous_id != self._data.get(CONF_CREDENTIAL_ID):
+            await credentials_store(self.hass, previous_id).async_remove()
+        return result
 
 
 class ExposureOptionsFlow(OptionsFlowWithReload):

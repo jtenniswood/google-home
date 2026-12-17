@@ -30,10 +30,10 @@ Download and extract the **Source code (zip)** from the [latest release](https:/
 ## Connect Google Home
 
 1. Make sure Google can reach your public Home Assistant HTTPS address. Create or reuse a **Cloud-to-Cloud** integration in the [Google Home Developer Console](https://console.home.google.com/).
-2. Enable the **HomeGraph API** in the same Google Cloud project. Create a service account and download a JSON key. Follow the project and service account steps in the [Home Assistant manual Google Home guide](https://www.home-assistant.io/integrations/google_assistant/#manual-setup-if-you-dont-have-home-assistant-link).
+2. Enable the **HomeGraph API** in the same Google Cloud project.
 3. If the setup wizard is closed, use [Open Google Home setup](https://my.home-assistant.io/redirect/config_flow_start/?domain=google_home_bridge) to open this integration. Enter the project ID and public HTTPS address, then choose how to provide your credentials.
-4. Choose the entity types to expose, such as **Covers and blinds**, **Switches**, **Climate devices**, and **Lights**. Add exceptions under **Never expose**. Use **Always expose** to add individual entities from other categories. Exclusions take priority. New setups start with empty selections.
-5. Copy the OAuth client ID, authorization URL, token URL, and cloud fulfillment URL shown in Home Assistant into the Google Console. Add the scopes `email` and `name`, set an alphanumeric client secret in Google's console, and leave HTTP Basic authentication off. Save the project and enable testing, then finish the Home Assistant form.
+4. Copy the OAuth client ID, authorization URL, token URL, and cloud fulfillment URL shown in Home Assistant into the Google Console. Add the scopes `email` and `name`, set an alphanumeric client secret in Google's console, and leave HTTP Basic authentication off. Save the project and enable testing, then continue in Home Assistant.
+5. Provide your service account credentials. If you chose to paste JSON and still need a key, follow the service account steps in the [Home Assistant manual Google Home guide](https://www.home-assistant.io/integrations/google_assistant/#manual-setup-if-you-dont-have-home-assistant-link). Then choose which devices to expose. Use **Always expose** and **Never expose** to make exceptions for individual devices. Exclusions take priority. New setups start with empty selections.
 6. In the Google Home app, go to **Works with Google Home**, choose your test integration, and sign in to Home Assistant. Google manages the test integration and Home Assistant manages your sign-in.
 
 ### Setup screenshots
@@ -44,13 +44,13 @@ This example shows the wizard importing an existing Google Home YAML setup.
 
 ![Home Assistant setup showing the demo Google Cloud project, public URL, and the option to import an existing YAML setup](docs/setup/setup-project.png)
 
-**Device exposure**
-
-![Home Assistant setup showing climate devices, covers, lights, and switches selected, with the Workbench switch excluded](docs/setup/setup-exposure.png)
-
 **Google account linking**
 
 ![Home Assistant setup showing the example OAuth client ID, authorization URL, token URL, and cloud fulfillment URL](docs/setup/setup-google-linking.png)
+
+**Device exposure**
+
+![Home Assistant setup showing climate devices, covers, lights, and switches selected, with the Workbench switch excluded](docs/setup/setup-exposure.png)
 
 ## Switch from Google Home YAML
 
