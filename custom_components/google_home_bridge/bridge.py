@@ -2,14 +2,19 @@
 
 from datetime import datetime
 from http import HTTPStatus
+from time import time
 from typing import Any
 
 from homeassistant.auth.permissions.const import POLICY_READ
 from homeassistant.components.google_assistant.const import CONF_PROJECT_ID
+from homeassistant.components.google_assistant.const import (
+    DATA_CONFIG as CORE_YAML_CONFIG,
+)
 from homeassistant.components.google_assistant.helpers import AbstractConfig
 from homeassistant.components.google_assistant.http import (
     GoogleConfig,
     GoogleConfigStore,
+    async_get_users,
 )
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
@@ -18,7 +23,12 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, SIGNAL_STATUS_UPDATED, ConnectionStatus
+from .const import (
+    DOMAIN,
+    GOOGLE_CLIENT_ID_PREFIX,
+    SIGNAL_STATUS_UPDATED,
+    ConnectionStatus,
+)
 
 
 class LinkedUsers(GoogleConfigStore):
@@ -37,6 +47,29 @@ class LinkedUsers(GoogleConfigStore):
     def sync_error(self) -> int | None:
         """Read the latest sync failure if one is still outstanding."""
         return self._data.get("sync_error")
+
+    async def async_import_yaml_links(self, client_id: str) -> None:
+        """Recover existing links with an active OAuth grant for this project."""
+        if self._data.get("yaml_links_migrated") or self.last_google_sync is not None:
+            return
+        if not (agent_user_ids := await async_get_users(self._hass)):
+            return
+
+        now = time()
+        for agent_user_id in agent_user_ids:
+            user = await self._hass.auth.async_get_user(agent_user_id)
+            if (
+                user is not None
+                and user.is_active
+                and any(
+                    token.client_id == client_id
+                    and (token.expire_at is None or token.expire_at > now)
+                    for token in user.refresh_tokens.values()
+                )
+            ):
+                self.add_agent_user_id(agent_user_id)
+        self._data["yaml_links_migrated"] = True
+        await self.async_flush()
 
     @callback
     def async_update_sync_status(
@@ -68,6 +101,7 @@ class BridgeConfig(GoogleConfig):
         """Describe the bridge service in the integration's device list."""
         super().__init__(hass, config)
         self._active = True
+        self.client_id = f"{GOOGLE_CLIENT_ID_PREFIX}{config[CONF_PROJECT_ID]}"
         self.device_info = DeviceInfo(
             identifiers={(DOMAIN, config[CONF_PROJECT_ID])},
             name="Google Home Bridge",
@@ -78,6 +112,8 @@ class BridgeConfig(GoogleConfig):
         """Start cloud fulfillment without registering Core's local webhooks."""
         self._store = LinkedUsers(self.hass)
         await self._store.async_initialize()
+        if CORE_YAML_CONFIG not in self.hass.data:
+            await self._store.async_import_yaml_links(self.client_id)
         await AbstractConfig.async_initialize(self)
         self.async_update_report_state()
 

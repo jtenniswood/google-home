@@ -10,6 +10,9 @@ from homeassistant.components.google_assistant.const import (
     CONF_PROJECT_ID,
     CONF_REPORT_STATE,
 )
+from homeassistant.components.google_assistant.const import (
+    DATA_CONFIG as CORE_YAML_CONFIG,
+)
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall
@@ -23,7 +26,6 @@ from .const import (
     CONF_EXCLUDED_ENTITIES,
     CONF_INCLUDED_ENTITIES,
     DOMAIN,
-    GOOGLE_CLIENT_ID_PREFIX,
 )
 from .credentials import InvalidCredentials, async_load_credentials, credentials_store
 from .http import DATA_BRIDGE, GoogleBridgeView
@@ -32,15 +34,16 @@ PLATFORMS = (Platform.BUTTON, Platform.SENSOR)
 
 
 async def async_setup(hass: HomeAssistant, _config: ConfigType) -> bool:
-    """Register one stable endpoint and one administrator-only sync action."""
-    hass.http.register_view(GoogleBridgeView)
+    """Register fulfillment routes and the administrator-only sync action."""
+    hass.http.register_view(
+        GoogleBridgeView(serve_legacy_endpoint=CORE_YAML_CONFIG not in hass.data)
+    )
 
     async def request_sync(_call: ServiceCall) -> None:
-        if (runtime := hass.data.get(DATA_BRIDGE)) is None:
+        if (config := hass.data.get(DATA_BRIDGE)) is None:
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="not_loaded"
             )
-        config, _ = runtime
         if not config.async_get_agent_users():
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="not_linked"
@@ -77,11 +80,10 @@ async def async_setup_entry(
     for entity_id in entry.options.get(CONF_EXCLUDED_ENTITIES, []):
         entity_config.setdefault(entity_id, {})[CONF_EXPOSE] = False
 
-    project_id = entry.data[CONF_PROJECT_ID]
     config = BridgeConfig(
         hass,
         {
-            CONF_PROJECT_ID: project_id,
+            CONF_PROJECT_ID: entry.data[CONF_PROJECT_ID],
             CONF_EXPOSE_BY_DEFAULT: True,
             CONF_EXPOSED_DOMAINS: entry.options.get(CONF_EXPOSED_DOMAINS, []),
             CONF_REPORT_STATE: entry.options.get(CONF_REPORT_STATE, False),
@@ -91,7 +93,7 @@ async def async_setup_entry(
     )
     await config.async_initialize()
     entry.runtime_data = config
-    hass.data[DATA_BRIDGE] = (config, f"{GOOGLE_CLIENT_ID_PREFIX}{project_id}")
+    hass.data[DATA_BRIDGE] = config
     try:
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     except Exception:
