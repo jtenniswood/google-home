@@ -149,5 +149,30 @@
       "name": "Sync devices with Google Home",
       "description": "Ask Google Home to refresh the devices exposed by Google Home Bridge."
     }
+  },
+  "entity": {
+    "button": {
+      "sync_devices": {
+        "name": "Sync devices"
+      }
+    },
+    "sensor": {
+      "connection_status": {
+        "name": "Connection status",
+        "state": {
+          "waiting_for_link": "Waiting for Google Home to link",
+          "linked": "Linked",
+          "sync_failed": "Sync request failed"
+        },
+        "state_attributes": {
+          "sync_http_status": {
+            "name": "Google sync HTTP status"
+          }
+        }
+      },
+      "last_google_sync": {
+        "name": "Last Google device sync"
+      }
+    }
   }
 }
