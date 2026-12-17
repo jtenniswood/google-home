@@ -1,5 +1,7 @@
 """Constants for Google Home Bridge."""
 
+from enum import StrEnum
+
 from homeassistant.components.google_assistant.const import (
     DEFAULT_EXPOSED_DOMAINS,
     DOMAIN_TO_GOOGLE_TYPES,
@@ -23,3 +25,13 @@ SOURCE_SECRETS = "secrets_yaml"
 SOURCE_EXISTING = "existing_yaml"
 
 SUPPORTED_DOMAINS = sorted(set(DOMAIN_TO_GOOGLE_TYPES) | set(DEFAULT_EXPOSED_DOMAINS))
+
+SIGNAL_STATUS_UPDATED = f"{DOMAIN}_status_updated"
+
+
+class ConnectionStatus(StrEnum):
+    """Visible connection states for the bridge."""
+
+    WAITING_FOR_LINK = "waiting_for_link"
+    LINKED = "linked"
+    SYNC_FAILED = "sync_failed"

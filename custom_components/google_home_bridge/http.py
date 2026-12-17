@@ -118,6 +118,7 @@ class GoogleBridgeView(HomeAssistantView):
                         for device in payload["devices"]
                         if allowed(device["id"], POLICY_READ)
                     ]
+                    config.async_record_google_sync()
                 case "action.devices.QUERY" if "devices" in payload:
                     payload["devices"].update(
                         (entity_id, {"online": False}) for entity_id in withheld

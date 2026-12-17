@@ -12,11 +12,15 @@ from aiohttp.test_utils import TestClient, TestServer
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from homeassistant import loader
+from homeassistant.auth.const import GROUP_ID_USER
 from homeassistant.bootstrap import async_from_config_dict
 from homeassistant.components.http.server import HomeAssistantHTTP
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.const import STATE_UNKNOWN
+from homeassistant.core import Context, HomeAssistant, ServiceCall
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.exceptions import ServiceValidationError, Unauthorized
+from homeassistant.helpers import entity_registry as er
 
 DOMAIN = "google_home_bridge"
 PROJECT = "bridge-test"
@@ -276,3 +280,93 @@ class TestBridge(IsolatedAsyncioTestCase):
         self.assertFalse(
             list((self.config_dir / ".storage").glob(f"{DOMAIN}.credentials.*"))
         )
+
+    async def test_connection_status_and_sync_button(self) -> None:
+        client = await self.start_core(
+            {"project_id": PROJECT, "service_account": self.key}
+        )
+        flow = await self.configure("existing_yaml")
+        manager = self.hass.config_entries.flow
+        await manager.async_configure(flow["flow_id"], {})
+        result = await manager.async_configure(flow["flow_id"], {})
+        entry = result["result"]
+        self.assertIs(entry.state, ConfigEntryState.LOADED)
+        await self.hass.async_block_till_done()
+
+        registry = er.async_get(self.hass)
+        button = registry.async_get_entity_id(
+            "button", DOMAIN, f"{entry.entry_id}_sync_devices"
+        )
+        connection = registry.async_get_entity_id(
+            "sensor", DOMAIN, f"{entry.entry_id}_connection_status"
+        )
+        last_sync = registry.async_get_entity_id(
+            "sensor", DOMAIN, f"{entry.entry_id}_last_google_sync"
+        )
+        self.assertEqual(
+            registry.async_get(button).device_id,
+            registry.async_get(connection).device_id,
+        )
+        self.assertEqual(self.hass.states.get(connection).state, "waiting_for_link")
+        self.assertEqual(self.hass.states.get(last_sync).state, STATE_UNKNOWN)
+
+        async def press(context: Context | None = None) -> None:
+            await self.hass.services.async_call(
+                "button", "press", {"entity_id": button}, blocking=True, context=context
+            )
+
+        with self.assertRaises(ServiceValidationError) as raised:
+            await press()
+        self.assertEqual(raised.exception.translation_key, "not_linked")
+
+        await client.start_server()
+        headers = await self.bearer()
+        sync = {"requestId": "discovery", "inputs": [{"intent": "action.devices.SYNC"}]}
+        response = await client.post(PATH, json=sync, headers=headers)
+        self.assertEqual(response.status, 200)
+        await self.hass.async_block_till_done()
+        timestamp = self.hass.states.get(last_sync).state
+        self.assertNotEqual(timestamp, STATE_UNKNOWN)
+        self.assertEqual(self.hass.states.get(connection).state, "linked")
+        user = await self.hass.auth.async_create_user(
+            "Normal user", group_ids=[GROUP_ID_USER]
+        )
+
+        with patch.object(
+            type(entry.runtime_data),
+            "_async_request_sync_devices",
+            new_callable=AsyncMock,
+            side_effect=[403, 200],
+        ) as sync_request:
+            with self.assertRaises(Unauthorized):
+                await press(Context(user_id=user.id))
+            sync_request.assert_not_called()
+
+            with self.assertRaises(ServiceValidationError) as raised:
+                await press()
+            self.assertEqual(raised.exception.translation_key, "sync_failed")
+            await self.hass.async_block_till_done()
+            failure = self.hass.states.get(connection)
+            self.assertEqual(failure.state, "sync_failed")
+            self.assertEqual(failure.attributes["sync_http_status"], 403)
+
+            await press()
+            await self.hass.async_block_till_done()
+            self.assertEqual(sync_request.await_count, 2)
+            self.assertEqual(self.hass.states.get(connection).state, "linked")
+            self.assertEqual(self.hass.states.get(last_sync).state, timestamp)
+
+        self.assertTrue(await self.hass.config_entries.async_reload(entry.entry_id))
+        await self.hass.async_block_till_done()
+        self.assertEqual(self.hass.states.get(connection).state, "linked")
+        self.assertEqual(self.hass.states.get(last_sync).state, timestamp)
+
+        unlink = {
+            "requestId": "unlink",
+            "inputs": [{"intent": "action.devices.DISCONNECT"}],
+        }
+        self.assertEqual(
+            (await client.post(PATH, json=unlink, headers=headers)).status, 200
+        )
+        await self.hass.async_block_till_done()
+        self.assertEqual(self.hass.states.get(connection).state, "waiting_for_link")

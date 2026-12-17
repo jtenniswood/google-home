@@ -60,9 +60,15 @@ Review the entity selections, then update the cloud fulfillment URL in your exis
 
 If you need to roll back, restore the YAML and set the Google fulfillment URL back to `/api/google_assistant`.
 
+## Check the connection and sync devices
+
+Under **Settings → Devices & services → Google Home Bridge**, open its device page. **Connection status** shows whether Google Home has linked or whether a sync request failed. **Last Google device sync** records when Home Assistant last sent its device list in response to a Google request.
+
+Press **Sync devices** to ask Google Home to refresh the list. It also runs as the `google_home_bridge.request_sync` action in **Developer tools → Actions** and in automations. Google accepting the request and Home Assistant answering its device-list request are separate events. The **Last Google device sync** time updates when the second step happens.
+
 ## Manage exposure and credentials
 
-- **Change which devices Google can use** from **Settings → Devices & services → Google Home Bridge → Configure**. The bridge requests a sync for linked accounts when settings change. You can also run **Google Home Bridge: Sync devices with Google Home** in Home Assistant's **Developer tools → Actions**.
+- **Change which devices Google can use** from **Settings → Devices & services → Google Home Bridge → Configure**. The bridge requests a sync for linked accounts when settings change.
 - **Rotate credentials or change the public URL** from the integration's **Reconfigure** menu. If the URL changes, update Google's console with the new endpoints shown in the wizard.
 - **Paste a JSON key** to save it in an owner-only Home Assistant storage file. The key and optional secure-device PIN stay out of the integration's config entry and are never shown again in setup.
 - **Use `secrets.yaml`** to keep the key in Home Assistant's YAML secrets file. Add a named mapping like the one below, then select **Use an existing secrets.yaml key** and enter its name. You can also store the entire JSON as a YAML block string. The bridge reads the named entry when it loads. After updating the file, reload the integration.

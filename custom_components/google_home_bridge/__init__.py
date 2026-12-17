@@ -11,6 +11,7 @@ from homeassistant.components.google_assistant.const import (
     CONF_REPORT_STATE,
 )
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import ConfigEntryError, ServiceValidationError
 from homeassistant.helpers.service import async_register_admin_service
@@ -26,6 +27,8 @@ from .const import (
 )
 from .credentials import InvalidCredentials, async_load_credentials, credentials_store
 from .http import DATA_BRIDGE, GoogleBridgeView
+
+PLATFORMS = (Platform.BUTTON, Platform.SENSOR)
 
 
 async def async_setup(hass: HomeAssistant, _config: ConfigType) -> bool:
@@ -89,6 +92,12 @@ async def async_setup_entry(
     await config.async_initialize()
     entry.runtime_data = config
     hass.data[DATA_BRIDGE] = (config, f"{GOOGLE_CLIENT_ID_PREFIX}{project_id}")
+    try:
+        await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    except Exception:
+        hass.data.pop(DATA_BRIDGE, None)
+        config.async_deinitialize()
+        raise
     return True
 
 
@@ -96,6 +105,8 @@ async def async_unload_entry(
     hass: HomeAssistant, entry: ConfigEntry[BridgeConfig]
 ) -> bool:
     """Stop serving fulfillment while the configuration is being reloaded."""
+    if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        return False
     hass.data.pop(DATA_BRIDGE, None)
     entry.runtime_data.async_deinitialize()
     await entry.runtime_data.async_flush()
