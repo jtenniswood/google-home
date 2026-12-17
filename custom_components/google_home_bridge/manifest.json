@@ -1,0 +1,23 @@
+{
+  "domain": "google_home_bridge",
+  "name": "Google Home Bridge",
+  "after_dependencies": [
+    "google_assistant",
+    "stream"
+  ],
+  "codeowners": [
+    "@jtenniswood"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "auth",
+    "http",
+    "webhook"
+  ],
+  "documentation": "https://github.com/jtenniswood/google-assistant",
+  "integration_type": "service",
+  "iot_class": "cloud_push",
+  "issue_tracker": "https://github.com/jtenniswood/google-assistant/issues",
+  "version": "0.1.0",
+  "single_config_entry": true
+}

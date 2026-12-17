@@ -1,0 +1,150 @@
+{
+  "title": "Google Home Bridge",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect your Google Home project",
+        "description": "Create or reuse a Cloud-to-Cloud integration in the [Google Home Developer Console](https://console.home.google.com/) and enable the HomeGraph API in the same project. Enter the HTTPS address that Google can use to reach Home Assistant.",
+        "data": {
+          "project_id": "Google Cloud project ID",
+          "external_url": "Public Home Assistant URL",
+          "credential_source": "Service account key source"
+        }
+      },
+      "reconfigure": {
+        "title": "Update the Home Assistant URL or key",
+        "description": "Use the same Google project. If you only need to change exposure or state reporting, open the integration options.",
+        "data": {
+          "project_id": "Google Cloud project ID",
+          "external_url": "Public Home Assistant URL",
+          "credential_source": "Service account key source"
+        }
+      },
+      "credentials": {
+        "title": "Set up Google credentials",
+        "description": "Use a service account key from the {project_id} project. For secrets.yaml, enter the name of an existing key containing the service account mapping. If needed, include a quoted secure_devices_pin in that mapping.",
+        "data": {
+          "service_account_json": "Service account JSON",
+          "secret_name": "Name in secrets.yaml",
+          "secure_devices_pin": "PIN for secure devices (optional)"
+        }
+      },
+      "exposure": {
+        "title": "Choose what Google Home can control",
+        "description": "Choose categories or pick individual entities. Leaving both lists empty keeps all entities hidden. Existing YAML rules for this project are prefilled when available.",
+        "data": {
+          "exposed_domains": "Expose these entity types",
+          "included_entities": "Always expose",
+          "excluded_entities": "Never expose",
+          "report_state": "Send state changes to Google"
+        },
+        "data_description": {
+          "exposed_domains": "Expose supported entities in these categories, such as lights, switches, covers or climate devices.",
+          "included_entities": "Pick individual entities to expose, including entities outside the selected categories.",
+          "excluded_entities": "Pick individual entities to keep hidden. This takes priority over the other rules.",
+          "report_state": "Send device state changes to Google proactively. The HomeGraph API must be enabled."
+        }
+      },
+      "link": {
+        "title": "Link your account in Google Home",
+        "description": "Use these values in your project's Cloud-to-Cloud setup in the [Google Home Developer Console](https://console.home.google.com/).\n\n- OAuth Client ID — `{client_id}`\n- Authorization URL — `{authorize_url}`\n- Token URL — `{token_url}`\n- Cloud fulfillment URL — `{fulfillment_url}`\n\nEnter any alphanumeric client secret in Google's console. Set the scopes to `email` and `name`, and leave HTTP Basic authentication off. Save and enable testing in Google, then submit this form. In the Google Home app, open **Works with Google Home**, choose your test integration and sign in to Home Assistant."
+      }
+    },
+    "error": {
+      "invalid_project_id": "Enter a valid Google Cloud project ID.",
+      "different_project": "Use the project ID shown when this form opened.",
+      "invalid_external_url": "Enter your public HTTPS Home Assistant origin, with no path or query.",
+      "invalid_service_account": "Enter a valid Google service account JSON key with an RSA private key.",
+      "project_mismatch": "The service account JSON belongs to a different Google Cloud project.",
+      "invalid_pin": "Use digits for the secure device PIN.",
+      "secret_unavailable": "Could not read that key in Home Assistant's secrets.yaml.",
+      "cannot_save_credentials": "Home Assistant could not save the credentials. Check the system logs and try again."
+    },
+    "abort": {
+      "already_configured": "Google Home Bridge is already set up.",
+      "already_in_progress": "Google Home Bridge setup is already open.",
+      "invalid_service_account": "The existing Google Home YAML key could not be read. Start setup again and choose a different key source.",
+      "invalid_pin": "The existing Google Home YAML PIN must be a quoted string of digits.",
+      "project_mismatch": "The existing Google Home YAML belongs to a different project."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Choose what Google Home can control",
+        "description": "Choose categories or pick individual entities. Saving applies the rules and requests a device sync for linked Google accounts.",
+        "data": {
+          "exposed_domains": "Expose these entity types",
+          "included_entities": "Always expose",
+          "excluded_entities": "Never expose",
+          "report_state": "Send state changes to Google"
+        },
+        "data_description": {
+          "exposed_domains": "Expose supported entities in these categories, such as lights, switches, covers or climate devices.",
+          "included_entities": "Pick individual entities to expose, including entities outside the selected categories.",
+          "excluded_entities": "Pick individual entities to keep hidden. This takes priority over the other rules.",
+          "report_state": "Send device state changes to Google proactively. The HomeGraph API must be enabled."
+        }
+      }
+    }
+  },
+  "selector": {
+    "credential_source": {
+      "options": {
+        "paste": "Paste service account JSON",
+        "secrets_yaml": "Use an existing secrets.yaml key",
+        "existing_yaml": "Import the current Google Home YAML setup",
+        "keep": "Keep the current key"
+      }
+    },
+    "domains": {
+      "options": {
+        "alarm_control_panel": "Alarm control panels",
+        "binary_sensor": "Binary sensors",
+        "button": "Buttons",
+        "camera": "Cameras",
+        "climate": "Climate devices",
+        "cover": "Covers and blinds",
+        "event": "Event entities",
+        "fan": "Fans",
+        "group": "Groups",
+        "humidifier": "Humidifiers",
+        "input_boolean": "Toggle helpers",
+        "input_button": "Button helpers",
+        "input_select": "Dropdown helpers",
+        "lawn_mower": "Lawn mowers",
+        "light": "Lights",
+        "lock": "Locks",
+        "media_player": "Media players",
+        "scene": "Scenes",
+        "script": "Scripts",
+        "select": "Select entities",
+        "sensor": "Sensors",
+        "switch": "Switches",
+        "vacuum": "Vacuums",
+        "valve": "Valves",
+        "water_heater": "Water heaters"
+      }
+    }
+  },
+  "exceptions": {
+    "credentials_unavailable": {
+      "message": "Google Home Bridge could not read its service account credentials. Open the integration's Reconfigure menu to fix the key."
+    },
+    "not_loaded": {
+      "message": "Google Home Bridge is not loaded."
+    },
+    "not_linked": {
+      "message": "Link your account in the Google Home app first."
+    },
+    "sync_failed": {
+      "message": "Google HomeGraph returned status {status}. Check your service account key and make sure the HomeGraph API is enabled."
+    }
+  },
+  "services": {
+    "request_sync": {
+      "name": "Sync devices with Google Home",
+      "description": "Ask Google Home to refresh the devices exposed by Google Home Bridge."
+    }
+  }
+}
