@@ -8,17 +8,10 @@ from urllib.parse import urlsplit
 
 import probatio
 from homeassistant.components.google_assistant.const import (
-    CONF_ENTITY_CONFIG,
-    CONF_EXPOSE,
-    CONF_EXPOSE_BY_DEFAULT,
     CONF_EXPOSED_DOMAINS,
     CONF_PROJECT_ID,
     CONF_REPORT_STATE,
     CONF_SECURE_DEVICES_PIN,
-    CONF_SERVICE_ACCOUNT,
-)
-from homeassistant.components.google_assistant.const import (
-    DATA_CONFIG as CORE_YAML_CONFIG,
 )
 from homeassistant.config_entries import (
     SOURCE_RECONFIGURE,
@@ -46,6 +39,7 @@ from .const import (
     CONF_CREDENTIAL_SOURCE,
     CONF_EXCLUDED_ENTITIES,
     CONF_EXTERNAL_URL,
+    CONF_IMPORT_YAML_LINKS,
     CONF_INCLUDED_ENTITIES,
     CONF_ORIGINAL_PROJECT_ID,
     CONF_SECRET_NAME,
@@ -53,7 +47,6 @@ from .const import (
     DOMAIN,
     FULFILLMENT_PATH,
     GOOGLE_CLIENT_ID_PREFIX,
-    SOURCE_EXISTING,
     SOURCE_KEEP,
     SOURCE_PASTE,
     SOURCE_SECRETS,
@@ -121,36 +114,6 @@ def exposure_schema(settings: Mapping[str, Any]) -> probatio.Schema:
     )
 
 
-def import_exposure(settings: Mapping[str, Any]) -> dict[str, Any]:
-    """Bring over domain defaults and entity exceptions from Google Home YAML."""
-    domain_defaults = settings.get(CONF_EXPOSED_DOMAINS, [])
-    entity_config = settings.get(CONF_ENTITY_CONFIG, {})
-    return {
-        CONF_EXPOSED_DOMAINS: sorted(set(domain_defaults) & set(SUPPORTED_DOMAINS))
-        if settings.get(CONF_EXPOSE_BY_DEFAULT, True)
-        else [],
-        CONF_INCLUDED_ENTITIES: sorted(
-            entity_id
-            for entity_id, config in entity_config.items()
-            if config.get(CONF_EXPOSE, True)
-        ),
-        CONF_EXCLUDED_ENTITIES: sorted(
-            entity_id
-            for entity_id, config in entity_config.items()
-            if not config.get(CONF_EXPOSE, True)
-        ),
-        CONF_REPORT_STATE: settings.get(CONF_REPORT_STATE, False),
-        # The checkboxes above own exposure. Retain names, aliases and room hints.
-        CONF_ENTITY_CONFIG: {
-            entity_id: {
-                key: value for key, value in config.items() if key != CONF_EXPOSE
-            }
-            for entity_id, config in entity_config.items()
-            if any(key != CONF_EXPOSE for key in config)
-        },
-    }
-
-
 class GoogleHomeBridgeFlow(ConfigFlow, domain=DOMAIN):
     """Collect project details, credentials, exposure rules and linking URLs."""
 
@@ -172,7 +135,7 @@ class GoogleHomeBridgeFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Select the Google project, HA address and source for its key."""
+        """Collect the Google project and public Home Assistant address."""
         await self.async_set_unique_id(DOMAIN)
         self._abort_if_unique_id_configured()
         return await self._async_project("user", user_input)
@@ -186,24 +149,13 @@ class GoogleHomeBridgeFlow(ConfigFlow, domain=DOMAIN):
     async def _async_project(
         self, step: str, user_input: dict[str, Any] | None
     ) -> ConfigFlowResult:
-        yaml_config = self.hass.data.get(CORE_YAML_CONFIG, {})
         reconfigure = step == "reconfigure"
-        defaults = self._get_reconfigure_entry().data if reconfigure else yaml_config
-        sources = [SOURCE_PASTE, SOURCE_SECRETS]
-        if reconfigure:
-            sources.insert(0, SOURCE_KEEP)
-        elif CONF_SERVICE_ACCOUNT in yaml_config:
-            sources.append(SOURCE_EXISTING)
+        defaults = self._get_reconfigure_entry().data if reconfigure else {}
 
         errors = {}
         if user_input is not None:
-            source = user_input[CONF_CREDENTIAL_SOURCE]
-            if source == SOURCE_EXISTING:
-                if SOURCE_EXISTING not in sources:
-                    return self.async_abort(reason="yaml_unavailable")
-                project_id = yaml_config[CONF_PROJECT_ID]
-            else:
-                project_id = user_input.get(CONF_PROJECT_ID, "").strip()
+            source = user_input[CONF_CREDENTIAL_SOURCE] if reconfigure else SOURCE_PASTE
+            project_id = user_input[CONF_PROJECT_ID].strip()
 
             if not PROJECT_ID.fullmatch(project_id):
                 errors[CONF_PROJECT_ID] = "invalid_project_id"
@@ -225,38 +177,30 @@ class GoogleHomeBridgeFlow(ConfigFlow, domain=DOMAIN):
                     errors["base"] = str(err)
 
             if not errors:
-                if source == SOURCE_KEEP:
-                    self._keep_credentials = True
-                    self._data = {
-                        CONF_PROJECT_ID: project_id,
-                        CONF_EXTERNAL_URL: origin,
-                    }
-                    return await self.async_step_link()
                 self._data = {
                     CONF_PROJECT_ID: project_id,
                     CONF_EXTERNAL_URL: origin,
-                    CONF_CREDENTIAL_SOURCE: source,
                 }
+                self._keep_credentials = source == SOURCE_KEEP
+                if not self._keep_credentials:
+                    self._data[CONF_CREDENTIAL_SOURCE] = source
                 return await self.async_step_link()
 
-        default_source = sources[0]
-        if SOURCE_EXISTING in sources:
-            default_source = SOURCE_EXISTING
-        schema = probatio.Schema(
-            {
-                probatio.Optional(CONF_PROJECT_ID): TextSelector(),
-                probatio.Required(CONF_EXTERNAL_URL): TextSelector(
-                    TextSelectorConfig(type=TextSelectorType.URL)
-                ),
-                probatio.Required(
-                    CONF_CREDENTIAL_SOURCE, default=default_source
-                ): SelectSelector(
+        fields = {
+            probatio.Required(CONF_PROJECT_ID): TextSelector(),
+            probatio.Required(CONF_EXTERNAL_URL): TextSelector(
+                TextSelectorConfig(type=TextSelectorType.URL)
+            ),
+        }
+        if reconfigure:
+            fields[probatio.Required(CONF_CREDENTIAL_SOURCE, default=SOURCE_KEEP)] = (
+                SelectSelector(
                     SelectSelectorConfig(
-                        options=sources, translation_key="credential_source"
+                        options=[SOURCE_KEEP, SOURCE_PASTE, SOURCE_SECRETS],
+                        translation_key="credential_source",
                     )
-                ),
-            }
-        )
+                )
+            )
         suggested = {
             key: defaults[key]
             for key in (CONF_PROJECT_ID, CONF_EXTERNAL_URL)
@@ -273,7 +217,7 @@ class GoogleHomeBridgeFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id=step,
             data_schema=self.add_suggested_values_to_schema(
-                schema, user_input or suggested
+                probatio.Schema(fields), user_input or suggested
             ),
             errors=errors,
         )
@@ -285,22 +229,6 @@ class GoogleHomeBridgeFlow(ConfigFlow, domain=DOMAIN):
         source = self._data[CONF_CREDENTIAL_SOURCE]
         project_id = self._data[CONF_PROJECT_ID]
         errors = {}
-        if source == SOURCE_EXISTING:
-            yaml_config = self.hass.data.get(CORE_YAML_CONFIG, {})
-            # Core uses the key and email from YAML independently of the GCP
-            # project recorded in the service account JSON.
-            try:
-                self._credentials = await self.hass.async_add_executor_job(
-                    normalize_credentials,
-                    yaml_config[CONF_SERVICE_ACCOUNT],
-                    None,
-                    yaml_config.get(CONF_SECURE_DEVICES_PIN),
-                )
-            except InvalidCredentials as err:
-                return self.async_abort(reason=str(err))
-            self._data[CONF_CREDENTIAL_SOURCE] = SOURCE_PASTE
-            return await self.async_step_exposure()
-
         if user_input is not None:
             try:
                 if source == SOURCE_SECRETS:
@@ -359,11 +287,7 @@ class GoogleHomeBridgeFlow(ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         """Review what Google will be able to see and control."""
         errors = {}
-        if user_input is None:
-            yaml_config = self.hass.data.get(CORE_YAML_CONFIG, {})
-            if yaml_config.get(CONF_PROJECT_ID) == self._data[CONF_PROJECT_ID]:
-                self._options = import_exposure(yaml_config)
-        else:
+        if user_input is not None:
             self._options.update(user_input)
             try:
                 return await self._async_finish()
@@ -406,6 +330,7 @@ class GoogleHomeBridgeFlow(ConfigFlow, domain=DOMAIN):
                 self.hass, self._credentials
             )
         if self.source != SOURCE_RECONFIGURE:
+            self._data[CONF_IMPORT_YAML_LINKS] = False
             return self.async_create_entry(
                 title=project_id, data=self._data, options=self._options
             )
@@ -420,6 +345,7 @@ class GoogleHomeBridgeFlow(ConfigFlow, domain=DOMAIN):
             return self.async_update_reload_and_abort(
                 entry, title=title, data_updates=self._data
             )
+        self._data[CONF_IMPORT_YAML_LINKS] = entry.data.get(CONF_IMPORT_YAML_LINKS, True)
         previous_id = entry.data.get(CONF_CREDENTIAL_ID)
         result = self.async_update_reload_and_abort(entry, title=title, data=self._data)
         if previous_id and previous_id != self._data.get(CONF_CREDENTIAL_ID):

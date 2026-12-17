@@ -18,12 +18,12 @@ CONF_SECRET_NAME = "secret_name"
 CONF_SERVICE_ACCOUNT_JSON = "service_account_json"
 CONF_INCLUDED_ENTITIES = "included_entities"
 CONF_ORIGINAL_PROJECT_ID = "original_project_id"
+CONF_IMPORT_YAML_LINKS = "import_yaml_links"
 CONF_EXCLUDED_ENTITIES = "excluded_entities"
 
 SOURCE_KEEP = "keep"
 SOURCE_PASTE = "paste"
 SOURCE_SECRETS = "secrets_yaml"
-SOURCE_EXISTING = "existing_yaml"
 
 SUPPORTED_DOMAINS = sorted(set(DOMAIN_TO_GOOGLE_TYPES) | set(DEFAULT_EXPOSED_DOMAINS))
 

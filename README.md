@@ -29,38 +29,16 @@ Download and extract the **Source code (zip)** from the [latest release](https:/
 
 ## Connect Google Home
 
-1. Make sure Google can reach your public Home Assistant HTTPS address. Create or reuse a **Cloud-to-Cloud** integration in the [Google Home Developer Console](https://console.home.google.com/).
+1. Make sure Google can reach your public Home Assistant HTTPS address. Create a **Cloud-to-Cloud** integration in the [Google Home Developer Console](https://console.home.google.com/).
 2. Enable the **HomeGraph API** in the same Google Cloud project.
-3. If the setup wizard is closed, use [Open Google Home setup](https://my.home-assistant.io/redirect/config_flow_start/?domain=google_home_bridge) to open this integration. Enter the project ID and public HTTPS address, then choose how to provide your credentials.
+3. If the setup wizard is closed, use [Open Google Home setup](https://my.home-assistant.io/redirect/config_flow_start/?domain=google_home_bridge) to open this integration. Enter the project ID and public HTTPS address.
 4. Copy the OAuth client ID, generated client secret, authorization URL, token URL, and cloud fulfillment URL shown in Home Assistant into the Google Console. Add the scopes `email` and `name`, and leave HTTP Basic authentication off. Save the project and enable testing, then continue in Home Assistant.
-5. Provide your service account credentials. If you chose to paste JSON and still need a key, follow the service account steps in the [Home Assistant manual Google Home guide](https://www.home-assistant.io/integrations/google_assistant/#manual-setup-if-you-dont-have-home-assistant-link). Then choose which devices to expose. Use **Always expose** and **Never expose** to make exceptions for individual devices. Exclusions take priority. New setups start with empty selections.
+5. Paste the contents of your service account JSON key. To create the key, follow the service account steps in the [Home Assistant manual Google Home guide](https://www.home-assistant.io/integrations/google_assistant/#manual-setup-if-you-dont-have-home-assistant-link). Then choose which devices to expose. Use **Always expose** and **Never expose** to make exceptions for individual devices. Exclusions take priority. New setups start with empty selections.
 6. In the Google Home app, go to **Works with Google Home**, choose your test integration, and sign in to Home Assistant. Google manages the test integration and Home Assistant manages your sign-in.
 
-### Setup screenshots
-
-This example shows the wizard importing an existing Google Home YAML setup.
-
-**Project and credentials**
-
-![Home Assistant setup showing the demo Google Cloud project, public URL, and the option to import an existing YAML setup](docs/setup/setup-project.png)
-
-**Google account linking**
-
-![Home Assistant setup showing the example OAuth client ID, authorization URL, token URL, and cloud fulfillment URL](docs/setup/setup-google-linking.png)
-
-**Device exposure**
+### Device exposure example
 
 ![Home Assistant setup showing climate devices, covers, lights, and switches selected, with the Workbench switch excluded](docs/setup/setup-exposure.png)
-
-## Switch from Google Home YAML
-
-Keep your existing `google_assistant:` configuration in place while setting up the bridge. Choose **Import the current Google Home YAML setup** to use the project ID from your existing configuration. If Home Assistant has loaded your YAML, the form copies the service account, state reporting setting, exposed categories, and individual exclusions. It also preserves custom names, aliases, and room hints.
-
-Review the entity selections and finish the wizard. Keep the same Google project and Home Assistant address. You can leave the cloud fulfillment URL ending in `/api/google_assistant`. If you've already switched it to `/api/google_home_bridge`, that URL also works.
-
-Remove the old `google_assistant:` block and restart Home Assistant. The bridge picks up the original URL and any active account link for the same project. Open the bridge's device page and check **Connection status**, then press **Sync devices** to refresh the device list. If the status shows **Waiting for Google Home to link**, link the integration from the Google Home app. [Step-by-step YAML migration guide](https://github.com/jtenniswood/google-home/wiki/Manage-and-troubleshoot#migrate-an-existing-yaml-setup)
-
-If you need to roll back, restore the YAML and set the Google fulfillment URL back to `/api/google_assistant`.
 
 ## Check the connection and sync devices
 
@@ -74,7 +52,7 @@ Press **Sync devices** to ask Google Home to refresh the list. It also runs as t
 - **Correct the Google Cloud project ID** under **Reconfigure**. Use the ID after `/r/` in the test integration's OAuth Client ID. Your device selections stay in place. After saving, check **Connection status** and reconnect the test integration in the Google Home app if it shows **Waiting for Google Home to link**.
 - **Rotate credentials or change the public URL** from the integration's **Reconfigure** menu. If the URL changes, update Google's console with the new endpoints shown in the wizard.
 - **Paste a JSON key** to save it in an owner-only Home Assistant storage file. The key and optional secure-device PIN stay out of the integration's config entry and are never shown again in setup.
-- **Use `secrets.yaml`** to keep the key in Home Assistant's YAML secrets file. Add a named mapping like the one below, then select **Use an existing secrets.yaml key** and enter its name. You can also store the entire JSON as a YAML block string. The bridge reads the named entry when it loads. After updating the file, reload the integration.
+- **Use `secrets.yaml`** to keep the key in Home Assistant's YAML secrets file. Add a named mapping like the one below, open **Reconfigure**, then select **Use an existing secrets.yaml key** and enter its name. You can also store the entire JSON as a YAML block string. The bridge reads the named entry when it loads. After updating the file, reload the integration.
 
 ```yaml
 google_home_bridge:
