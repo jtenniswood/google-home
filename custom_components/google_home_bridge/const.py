@@ -17,6 +17,7 @@ CONF_CREDENTIAL_SOURCE = "credential_source"
 CONF_SECRET_NAME = "secret_name"
 CONF_SERVICE_ACCOUNT_JSON = "service_account_json"
 CONF_INCLUDED_ENTITIES = "included_entities"
+CONF_ORIGINAL_PROJECT_ID = "original_project_id"
 CONF_EXCLUDED_ENTITIES = "excluded_entities"
 
 SOURCE_KEEP = "keep"

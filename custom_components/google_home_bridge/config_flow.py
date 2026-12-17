@@ -46,6 +46,7 @@ from .const import (
     CONF_EXCLUDED_ENTITIES,
     CONF_EXTERNAL_URL,
     CONF_INCLUDED_ENTITIES,
+    CONF_ORIGINAL_PROJECT_ID,
     CONF_SECRET_NAME,
     CONF_SERVICE_ACCOUNT_JSON,
     DOMAIN,
@@ -59,6 +60,7 @@ from .const import (
 )
 from .credentials import (
     InvalidCredentials,
+    async_load_credentials,
     async_save_credentials,
     credentials_store,
     load_yaml_credentials,
@@ -176,7 +178,7 @@ class GoogleHomeBridgeFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Change the linked address or replace the service account key."""
+        """Change the project, linked address, or service account key."""
         return await self._async_project("reconfigure", user_input)
 
     async def _async_project(
@@ -203,12 +205,22 @@ class GoogleHomeBridgeFlow(ConfigFlow, domain=DOMAIN):
 
             if not PROJECT_ID.fullmatch(project_id):
                 errors[CONF_PROJECT_ID] = "invalid_project_id"
-            elif reconfigure and project_id != defaults[CONF_PROJECT_ID]:
-                errors[CONF_PROJECT_ID] = "different_project"
             try:
                 origin = external_origin(user_input[CONF_EXTERNAL_URL])
             except ValueError:
                 errors[CONF_EXTERNAL_URL] = "invalid_external_url"
+
+            if (
+                not errors
+                and source == SOURCE_KEEP
+                and project_id != defaults[CONF_PROJECT_ID]
+            ):
+                try:
+                    await async_load_credentials(
+                        self.hass, {**defaults, CONF_PROJECT_ID: project_id}
+                    )
+                except InvalidCredentials as err:
+                    errors["base"] = str(err)
 
             if not errors:
                 if source == SOURCE_KEEP:
@@ -371,12 +383,23 @@ class GoogleHomeBridgeFlow(ConfigFlow, domain=DOMAIN):
             else:
                 if self.source == SOURCE_RECONFIGURE:
                     entry = self._get_reconfigure_entry()
+                    previous_project_id = entry.data[CONF_PROJECT_ID]
+                    self._data[CONF_ORIGINAL_PROJECT_ID] = entry.data.get(
+                        CONF_ORIGINAL_PROJECT_ID, previous_project_id
+                    )
+                    title = (
+                        project_id
+                        if entry.title == previous_project_id
+                        else entry.title
+                    )
                     if self._keep_credentials:
                         return self.async_update_reload_and_abort(
-                            entry, data_updates=self._data
+                            entry, title=title, data_updates=self._data
                         )
                     previous_id = entry.data.get(CONF_CREDENTIAL_ID)
-                    result = self.async_update_reload_and_abort(entry, data=self._data)
+                    result = self.async_update_reload_and_abort(
+                        entry, title=title, data=self._data
+                    )
                     if previous_id and previous_id != self._data.get(
                         CONF_CREDENTIAL_ID
                     ):
