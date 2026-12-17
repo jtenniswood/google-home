@@ -8,7 +8,8 @@ from homeassistant.components.google_assistant.const import (
 )
 
 DOMAIN = "google_home_bridge"
-FULFILLMENT_PATH = "/api/google_home_bridge"
+FULFILLMENT_PATH = "/api/google_home"
+PREVIOUS_FULFILLMENT_PATH = "/api/google_home_bridge"
 GOOGLE_CLIENT_ID_PREFIX = "https://oauth-redirect.googleusercontent.com/r/"
 
 CONF_EXTERNAL_URL = "external_url"

@@ -27,7 +27,8 @@ DOMAIN = "google_home_bridge"
 PROJECT = "bridge-test"
 ORIGIN = "https://example.com"
 GOOGLE_CLIENT = f"https://oauth-redirect.googleusercontent.com/r/{PROJECT}"
-PATH = f"/api/{DOMAIN}"
+PATH = "/api/google_home"
+PREVIOUS_PATH = "/api/google_home_bridge"
 LEGACY_PATH = "/api/google_assistant"
 CONFIG_DIR = Path(__file__).resolve().parents[1]
 LAMP = "light.kitchen"
@@ -190,6 +191,10 @@ class TestBridge(IsolatedAsyncioTestCase):
             for device in (await response.json())["payload"]["devices"]
         }
         self.assertEqual(set(devices), {LAMP, SWITCH})
+        previous_response = await client.post(PREVIOUS_PATH, json=sync, headers=headers)
+        self.assertEqual(previous_response.status, 200)
+        previous_devices = (await previous_response.json())["payload"]["devices"]
+        self.assertEqual({device["id"] for device in previous_devices}, set(devices))
 
         targets = [{"id": LAMP}, {"id": BLOCKED}, {"id": "unknown-id"}]
         response = await client.post(
