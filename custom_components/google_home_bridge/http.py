@@ -22,7 +22,7 @@ from homeassistant.core import HomeAssistant, valid_entity_id
 from homeassistant.util.hass_dict import HassKey
 
 from .bridge import BridgeConfig
-from .const import DOMAIN, FULFILLMENT_PATH
+from .const import DOMAIN, FULFILLMENT_PATH, PREVIOUS_FULFILLMENT_PATH
 
 DATA_BRIDGE: HassKey[BridgeConfig] = HassKey(DOMAIN)
 
@@ -68,9 +68,10 @@ class GoogleBridgeView(HomeAssistantView):
     requires_auth = True
 
     def __init__(self, *, serve_legacy_endpoint: bool) -> None:
-        """Keep existing Google projects on their original URL after cutover."""
+        """Keep both previously supported fulfillment URLs available."""
+        self.extra_urls = [PREVIOUS_FULFILLMENT_PATH]
         if serve_legacy_endpoint:
-            self.extra_urls = [GOOGLE_ASSISTANT_API_ENDPOINT]
+            self.extra_urls.append(GOOGLE_ASSISTANT_API_ENDPOINT)
 
     async def post(self, request: web.Request) -> web.Response:
         """Dispatch Google intents to Core, honoring the bridge's exposure policy."""

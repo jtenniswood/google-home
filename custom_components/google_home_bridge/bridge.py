@@ -126,13 +126,13 @@ class BridgeConfig(GoogleConfig):
             entry_type=DeviceEntryType.SERVICE,
         )
 
-    async def async_initialize(self) -> None:
+    async def async_initialize(self, *, import_yaml_links: bool) -> None:
         """Start cloud fulfillment without registering Core's local webhooks."""
         self._store = LinkedUsers(self.hass)
         await self._store.async_initialize_for_project(
             self._config[CONF_PROJECT_ID], self._original_project_id
         )
-        if CORE_YAML_CONFIG not in self.hass.data:
+        if import_yaml_links and CORE_YAML_CONFIG not in self.hass.data:
             await self._store.async_import_yaml_links(self.client_id)
         await AbstractConfig.async_initialize(self)
         self.async_update_report_state()

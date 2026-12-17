@@ -4,14 +4,13 @@
     "step": {
       "user": {
         "title": "Connect your Google Home project",
-        "description": "Create or reuse a Cloud-to-Cloud integration in the [Google Home Developer Console](https://console.home.google.com/) and enable the HomeGraph API in the same project. Enter the HTTPS address that Google can use to reach Home Assistant.",
+        "description": "Create a Cloud-to-Cloud integration in the [Google Home Developer Console](https://console.home.google.com/) and enable the HomeGraph API in the same project.",
         "data": {
           "project_id": "Google Cloud project ID",
-          "external_url": "Public Home Assistant URL",
-          "credential_source": "Service account key source"
+          "external_url": "Public Home Assistant URL"
         },
         "data_description": {
-          "project_id": "Required for manual setup. Import reads the project ID from your existing Google Home YAML."
+          "external_url": "Enter the HTTPS address Google can use to reach Home Assistant."
         }
       },
       "reconfigure": {
@@ -25,16 +24,20 @@
       },
       "credentials": {
         "title": "Set up Google credentials",
-        "description": "Use a service account key from the {project_id} project. For secrets.yaml, enter the name of an existing key containing the service account mapping. If needed, include a quoted secure_devices_pin in that mapping.",
+        "description": "Provide a Google service account key for the {project_id} project.",
         "data": {
           "service_account_json": "Service account JSON",
           "secret_name": "Name in secrets.yaml",
           "secure_devices_pin": "PIN for secure devices (optional)"
+        },
+        "data_description": {
+          "service_account_json": "Open the downloaded JSON key file and paste its contents here.",
+          "secret_name": "Enter the name of the service account key in secrets.yaml."
         }
       },
       "exposure": {
         "title": "Choose what Google Home can control",
-        "description": "Choose categories or pick individual entities. Leaving both lists empty keeps all entities hidden. Existing YAML rules for this project are prefilled when available.",
+        "description": "Choose device types or pick individual devices. Leave the selections empty to share nothing.",
         "data": {
           "exposed_domains": "Expose these entity types",
           "included_entities": "Always expose",
@@ -50,7 +53,7 @@
       },
       "link": {
         "title": "Link your account in Google Home",
-        "description": "If you are switching from the built-in YAML setup and keeping the same Google project and Home Assistant address, you can keep your current cloud fulfillment URL and account link. Finish setup in Home Assistant, remove the old Google Assistant YAML, then restart Home Assistant.\n\nUse these values in your project's Cloud-to-Cloud setup in the [Google Home Developer Console](https://console.home.google.com/).\n\n- OAuth Client ID — `{client_id}`\n- Authorization URL — `{authorize_url}`\n- Token URL — `{token_url}`\n- Cloud fulfillment URL — `{fulfillment_url}`\n\nEnter any alphanumeric client secret in Google's console. Set the scopes to `email` and `name`, and leave HTTP Basic authentication off. Save and enable testing in Google, then continue in Home Assistant. After setup is complete, open the Google Home app, go to **Works with Google Home**, choose your test integration and sign in to Home Assistant."
+        "description": "Copy these values into your Cloud-to-Cloud integration in the [Google Home Developer Console](https://console.home.google.com/).\n\n- OAuth Client ID — `{client_id}`\n- Client Secret — `{client_secret}`\n- Authorization URL — `{authorize_url}`\n- Token URL — `{token_url}`\n- Cloud fulfillment URL — `{fulfillment_url}`\n\nAdd the `email` and `name` scopes. Leave HTTP Basic authentication off. Save and enable testing in Google, then continue here.\n\nAfter you finish setup, open **Works with Google Home** in the Google Home app, select your test integration, and sign in to Home Assistant."
       }
     },
     "error": {
@@ -64,10 +67,7 @@
     },
     "abort": {
       "already_configured": "Google Home is already set up.",
-      "already_in_progress": "Google Home setup is already open.",
-      "invalid_service_account": "The existing Google Home YAML key could not be read. Start setup again and choose a different key source.",
-      "invalid_pin": "The existing Google Home YAML PIN must be a quoted string of digits.",
-      "yaml_unavailable": "Home Assistant no longer has an active Google Home YAML setup to import."
+      "already_in_progress": "Google Home setup is already open."
     }
   },
   "options": {
@@ -95,7 +95,6 @@
       "options": {
         "paste": "Paste service account JSON",
         "secrets_yaml": "Use an existing secrets.yaml key",
-        "existing_yaml": "Import the current Google Home YAML setup",
         "keep": "Keep the current key"
       }
     },

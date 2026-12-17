@@ -24,6 +24,7 @@ from .bridge import BridgeConfig, LinkedUsers
 from .const import (
     CONF_CREDENTIAL_ID,
     CONF_EXCLUDED_ENTITIES,
+    CONF_IMPORT_YAML_LINKS,
     CONF_INCLUDED_ENTITIES,
     CONF_ORIGINAL_PROJECT_ID,
     DOMAIN,
@@ -95,7 +96,9 @@ async def async_setup_entry(
             CONF_ORIGINAL_PROJECT_ID, entry.data[CONF_PROJECT_ID]
         ),
     )
-    await config.async_initialize()
+    await config.async_initialize(
+        import_yaml_links=entry.data.get(CONF_IMPORT_YAML_LINKS, True)
+    )
     entry.runtime_data = config
     hass.data[DATA_BRIDGE] = config
     try:

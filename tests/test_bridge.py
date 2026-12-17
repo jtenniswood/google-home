@@ -27,7 +27,8 @@ DOMAIN = "google_home_bridge"
 PROJECT = "bridge-test"
 ORIGIN = "https://example.com"
 GOOGLE_CLIENT = f"https://oauth-redirect.googleusercontent.com/r/{PROJECT}"
-PATH = f"/api/{DOMAIN}"
+PATH = "/api/google_home"
+PREVIOUS_PATH = "/api/google_home_bridge"
 LEGACY_PATH = "/api/google_assistant"
 CONFIG_DIR = Path(__file__).resolve().parents[1]
 LAMP = "light.kitchen"
@@ -87,16 +88,31 @@ class TestBridge(IsolatedAsyncioTestCase):
             "Authorization": f"Bearer {self.hass.auth.async_create_access_token(token)}"
         }
 
-    async def configure(self, source: str, project_id: str | None = PROJECT) -> dict:
+    async def configure(self) -> dict:
         manager = self.hass.config_entries.flow
         result = await manager.async_init(DOMAIN, context={"source": "user"})
         self.assertEqual(result["step_id"], "user")
-        inputs = {"external_url": ORIGIN, "credential_source": source}
-        if project_id is not None:
-            inputs["project_id"] = project_id
-        return await manager.async_configure(result["flow_id"], inputs)
+        self.assertEqual(
+            set(result["data_schema"].schema), {"project_id", "external_url"}
+        )
+        return await manager.async_configure(
+            result["flow_id"], {"project_id": PROJECT, "external_url": ORIGIN}
+        )
 
-    async def test_migration_and_http_permissions(self) -> None:
+    async def finish_setup(self, options: dict | None = None) -> dict:
+        result = await self.configure()
+        manager = self.hass.config_entries.flow
+        result = await manager.async_configure(result["flow_id"], {})
+        self.assertEqual(result["step_id"], "credentials")
+        result = await manager.async_configure(
+            result["flow_id"], {"service_account_json": json.dumps(self.key)}
+        )
+        self.assertEqual(result["step_id"], "exposure")
+        result = await manager.async_configure(result["flow_id"], options or {})
+        self.assertEqual(result["type"], FlowResultType.CREATE_ENTRY)
+        return result["result"]
+
+    async def test_fresh_setup_and_http_permissions(self) -> None:
         client = await self.start_core(
             {
                 "project_id": PROJECT,
@@ -118,7 +134,7 @@ class TestBridge(IsolatedAsyncioTestCase):
             called.append(call.data["entity_id"])
 
         self.hass.services.async_register("light", "turn_on", turn_on)
-        result = await self.configure("existing_yaml", project_id=None)
+        result = await self.configure()
         self.assertEqual(result.get("step_id"), "link", result.get("reason"))
         manager = self.hass.config_entries.flow
         self.assertEqual(result["description_placeholders"]["client_id"], GOOGLE_CLIENT)
@@ -126,9 +142,28 @@ class TestBridge(IsolatedAsyncioTestCase):
             result["description_placeholders"]["fulfillment_url"], ORIGIN + PATH
         )
         result = await manager.async_configure(result["flow_id"], {})
+        self.assertEqual(result["step_id"], "credentials")
+        result = await manager.async_configure(
+            result["flow_id"], {"service_account_json": json.dumps(self.key)}
+        )
         self.assertEqual(result["step_id"], "exposure")
-        self.assertEqual(result["data_schema"]({})["excluded_entities"], [BLOCKED])
-        result = await manager.async_configure(result["flow_id"], {})
+        self.assertEqual(
+            result["data_schema"]({}),
+            {
+                "exposed_domains": [],
+                "included_entities": [],
+                "excluded_entities": [],
+                "report_state": False,
+            },
+        )
+        result = await manager.async_configure(
+            result["flow_id"],
+            {
+                "exposed_domains": ["light"],
+                "included_entities": [SWITCH],
+                "excluded_entities": [BLOCKED],
+            },
+        )
         self.assertEqual(result["type"], FlowResultType.CREATE_ENTRY)
         entry = result["result"]
         self.assertIs(entry.state, ConfigEntryState.LOADED)
@@ -156,7 +191,10 @@ class TestBridge(IsolatedAsyncioTestCase):
             for device in (await response.json())["payload"]["devices"]
         }
         self.assertEqual(set(devices), {LAMP, SWITCH})
-        self.assertEqual(devices[LAMP]["name"]["name"], "Kitchen lamp")
+        previous_response = await client.post(PREVIOUS_PATH, json=sync, headers=headers)
+        self.assertEqual(previous_response.status, 200)
+        previous_devices = (await previous_response.json())["payload"]["devices"]
+        self.assertEqual({device["id"] for device in previous_devices}, set(devices))
 
         targets = [{"id": LAMP}, {"id": BLOCKED}, {"id": "unknown-id"}]
         response = await client.post(
@@ -254,10 +292,12 @@ class TestBridge(IsolatedAsyncioTestCase):
 
     async def test_linking_details_before_pasted_credentials(self) -> None:
         await self.start_core()
-        result = await self.configure("paste")
+        result = await self.configure()
         manager = self.hass.config_entries.flow
         self.assertEqual(result["step_id"], "link")
         self.assertEqual(result["description_placeholders"]["client_id"], GOOGLE_CLIENT)
+        client_secret = result["description_placeholders"]["client_secret"]
+        self.assertRegex(client_secret, r"^[a-zA-Z0-9]{32}$")
         self.assertEqual(
             result["description_placeholders"]["authorize_url"], ORIGIN + "/auth/authorize"
         )
@@ -277,9 +317,23 @@ class TestBridge(IsolatedAsyncioTestCase):
         self.assertEqual(result["step_id"], "exposure")
         result = await manager.async_configure(result["flow_id"], {})
         self.assertEqual(result["type"], FlowResultType.CREATE_ENTRY)
-        self.assertIs(result["result"].state, ConfigEntryState.LOADED)
+        entry = result["result"]
+        self.assertIs(entry.state, ConfigEntryState.LOADED)
+        self.assertNotIn("client_secret", entry.data)
 
-    async def test_secrets_yaml_is_resolved_without_copying_key(self) -> None:
+        result = await manager.async_init(
+            DOMAIN, context={"source": "reconfigure", "entry_id": entry.entry_id}
+        )
+        result = await manager.async_configure(
+            result["flow_id"],
+            {"project_id": PROJECT, "external_url": ORIGIN, "credential_source": "keep"},
+        )
+        self.assertEqual(result["step_id"], "link")
+        self.assertNotEqual(
+            result["description_placeholders"]["client_secret"], client_secret
+        )
+
+    async def test_reconfigure_resolves_secrets_yaml_without_copying_key(self) -> None:
         await self.start_core()
         secrets_file = self.config_dir / "secrets.yaml"
         secrets_file.write_text(
@@ -291,8 +345,19 @@ class TestBridge(IsolatedAsyncioTestCase):
             )
         )
 
-        result = await self.configure("secrets_yaml")
+        entry = await self.finish_setup()
         manager = self.hass.config_entries.flow
+        result = await manager.async_init(
+            DOMAIN, context={"source": "reconfigure", "entry_id": entry.entry_id}
+        )
+        result = await manager.async_configure(
+            result["flow_id"],
+            {
+                "project_id": PROJECT,
+                "external_url": ORIGIN,
+                "credential_source": "secrets_yaml",
+            },
+        )
         self.assertEqual(result["step_id"], "link")
         result = await manager.async_configure(result["flow_id"], {})
         self.assertEqual(result["step_id"], "credentials")
@@ -307,11 +372,11 @@ class TestBridge(IsolatedAsyncioTestCase):
         result = await manager.async_configure(
             result["flow_id"], {"secret_name": "bridge_key"}
         )
-        self.assertEqual(result["step_id"], "exposure")
-        result = await manager.async_configure(result["flow_id"], {})
-        entry = result["result"]
+        self.assertEqual(result["reason"], "reconfigure_successful")
+        await self.hass.async_block_till_done()
         self.assertIs(entry.state, ConfigEntryState.LOADED)
         self.assertEqual(entry.data["secret_name"], "bridge_key")
+        self.assertIs(entry.data["import_yaml_links"], False)
         self.assertFalse(
             list((self.config_dir / ".storage").glob(f"{DOMAIN}.credentials.*"))
         )
@@ -330,14 +395,8 @@ class TestBridge(IsolatedAsyncioTestCase):
         self.assertEqual(entry.data["project_id"], PROJECT)
 
     async def test_connection_status_and_sync_button(self) -> None:
-        client = await self.start_core(
-            {"project_id": PROJECT, "service_account": self.key}
-        )
-        flow = await self.configure("existing_yaml")
-        manager = self.hass.config_entries.flow
-        await manager.async_configure(flow["flow_id"], {})
-        result = await manager.async_configure(flow["flow_id"], {})
-        entry = result["result"]
+        client = await self.start_core()
+        entry = await self.finish_setup()
         self.assertIs(entry.state, ConfigEntryState.LOADED)
         await self.hass.async_block_till_done()
 
@@ -433,11 +492,10 @@ class TestBridge(IsolatedAsyncioTestCase):
         self.hass.states.async_set(BLOCKED, "off")
         await self.hass.async_block_till_done()
 
-        flow = await self.configure("existing_yaml")
-        manager = self.hass.config_entries.flow
-        await manager.async_configure(flow["flow_id"], {})
-        result = await manager.async_configure(flow["flow_id"], {})
-        entry_id = result["result"].entry_id
+        entry = await self.finish_setup(
+            {"exposed_domains": ["light"], "excluded_entities": [BLOCKED]}
+        )
+        entry_id = entry.entry_id
         await client.start_server()
 
         user = await self.hass.auth.async_create_user("Existing Google Home user")
@@ -451,7 +509,7 @@ class TestBridge(IsolatedAsyncioTestCase):
         previous = (await response.json())["payload"]
         agent_user = previous["agentUserId"]
         self.assertEqual([device["id"] for device in previous["devices"]], [LAMP])
-        self.assertFalse(result["result"].runtime_data.async_get_agent_users())
+        self.assertFalse(entry.runtime_data.async_get_agent_users())
 
         other_headers = await self.bearer(
             "https://oauth-redirect.googleusercontent.com/r/another-project"
@@ -471,6 +529,18 @@ class TestBridge(IsolatedAsyncioTestCase):
         self.hass.states.async_set(BLOCKED, "off")
         entry = self.hass.config_entries.async_get_known_entry(entry_id)
         self.assertIs(entry.state, ConfigEntryState.LOADED)
+        self.assertFalse(entry.runtime_data.async_get_agent_users())
+
+        # Older entries have no setup flag and can still recover their existing links.
+        self.hass.config_entries.async_update_entry(
+            entry,
+            data={
+                key: value
+                for key, value in entry.data.items()
+                if key != "import_yaml_links"
+            },
+        )
+        self.assertTrue(await self.hass.config_entries.async_reload(entry_id))
 
         query = {
             "requestId": "after",
@@ -534,21 +604,13 @@ class TestBridge(IsolatedAsyncioTestCase):
         self.assertFalse(entry.runtime_data.async_get_agent_users())
 
     async def test_reconfigure_corrects_project_and_keeps_exposure(self) -> None:
-        client = await self.start_core(
-            {
-                "project_id": PROJECT,
-                "service_account": {**self.key, "project_id": "key-owner"},
-                "exposed_domains": ["cover", "switch", "climate", "light"],
-                "entity_config": {BLOCKED: {"expose": False}},
-            }
-        )
+        client = await self.start_core()
         self.hass.states.async_set(LAMP, "off")
         self.hass.states.async_set(BLOCKED, "off")
-        setup = await self.configure("existing_yaml")
+        entry = await self.finish_setup(
+            {"exposed_domains": ["light"], "excluded_entities": [BLOCKED]}
+        )
         flows = self.hass.config_entries.flow
-        await flows.async_configure(setup["flow_id"], {})
-        result = await flows.async_configure(setup["flow_id"], {})
-        entry = result["result"]
         stored_key = entry.data["credential_id"]
         devices = dr.async_get(self.hass)
         original_device_ids = [
