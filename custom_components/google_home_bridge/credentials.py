@@ -35,7 +35,9 @@ class InvalidCredentials(ValueError):
 
 
 def normalize_credentials(
-    raw: str | Mapping[str, Any], project_id: str, pin: str | None = None
+    raw: str | Mapping[str, Any],
+    expected_project_id: str | None,
+    pin: str | None = None,
 ) -> dict[str, Any]:
     """Keep only the service account fields Home Assistant needs."""
     if isinstance(raw, str):
@@ -49,7 +51,10 @@ def normalize_credentials(
 
     if raw.get("type", "service_account") != "service_account":
         raise InvalidCredentials("invalid_service_account")
-    if raw.get(CONF_PROJECT_ID, project_id) != project_id:
+    if (
+        expected_project_id is not None
+        and raw.get(CONF_PROJECT_ID, expected_project_id) != expected_project_id
+    ):
         raise InvalidCredentials("project_mismatch")
 
     email = raw.get(CONF_CLIENT_EMAIL)
