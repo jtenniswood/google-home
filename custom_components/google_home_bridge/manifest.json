@@ -14,10 +14,10 @@
     "http",
     "webhook"
   ],
-  "documentation": "https://github.com/jtenniswood/google-assistant",
+  "documentation": "https://github.com/jtenniswood/google-home",
   "integration_type": "service",
   "iot_class": "cloud_push",
-  "issue_tracker": "https://github.com/jtenniswood/google-assistant/issues",
+  "issue_tracker": "https://github.com/jtenniswood/google-home/issues",
   "version": "0.1.0",
   "single_config_entry": true
 }
