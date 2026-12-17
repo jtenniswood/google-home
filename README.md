@@ -2,18 +2,34 @@
 
 Connect Home Assistant to Google Assistant through your own Google Cloud project. Set up account linking from Home Assistant and choose what Google Home can see and control using Home Assistant's entity pickers.
 
-## Install
+<!-- ha-marketplace:exclude-start -->
+
+## Install in Home Assistant
 
 Requires Home Assistant **2026.12.2** or later.
 
-- **HACS** — Open **Custom repositories**, add this repository as an **Integration**, and download **Google Home Bridge**. Restart Home Assistant.
-- **Manual installation** — Copy `custom_components/google_home_bridge` into the `custom_components` directory of your Home Assistant configuration and restart.
+[![Open Google Home Bridge in the Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=jtenniswood&repository=google-home&category=integration)
+
+1. Open the Marketplace link above. Connect GitHub if prompted, then add **Google Home Bridge**.
+2. Select **Install** and confirm. If Home Assistant asks you to restart, follow the prompt.
+3. When the setup wizard opens, follow [Connect Google Home](#connect-google-home) below.
+
+You can also open **Settings → Marketplace → Add from link** in Home Assistant and enter `jtenniswood/google-home`.
+
+<details>
+<summary>Manual installation</summary>
+
+Download and extract the **Source code (zip)** from the [latest release](https://github.com/jtenniswood/google-home/releases/latest). Copy the `custom_components/google_home_bridge` folder into your Home Assistant configuration's `custom_components` folder and restart Home Assistant.
+
+</details>
+
+<!-- ha-marketplace:exclude-end -->
 
 ## Connect Google Home
 
 1. Make sure Google can reach your public Home Assistant HTTPS address. Create or reuse a **Cloud-to-Cloud** integration in the [Google Home Developer Console](https://console.home.google.com/).
 2. Enable the **HomeGraph API** in the same Google Cloud project. Create a service account and download a JSON key. Follow the project and service account steps in the [Home Assistant manual Google Home guide](https://www.home-assistant.io/integrations/google_assistant/#manual-setup-if-you-dont-have-home-assistant-link).
-3. In Home Assistant, go to **Settings → Devices & services → Add integration → Google Home Bridge**. Enter the project ID and public HTTPS address, then choose how to provide your credentials.
+3. If the setup wizard is closed, [open Google Home Bridge setup](https://my.home-assistant.io/redirect/config_flow_start/?domain=google_home_bridge) or find it under **Settings → Devices & services → Add integration**. Enter the project ID and public HTTPS address, then choose how to provide your credentials.
 4. Choose the entity types to expose, such as **Covers and blinds**, **Switches**, **Climate devices**, and **Lights**. Add exceptions under **Never expose**. Use **Always expose** to add individual entities from other categories. Exclusions take priority. New setups start with empty selections.
 5. Copy the OAuth client ID, authorization URL, token URL, and cloud fulfillment URL shown in Home Assistant into the Google Console. Add the scopes `email` and `name`, set an alphanumeric client secret in Google's console, and leave HTTP Basic authentication off. Save the project and enable testing, then finish the Home Assistant form.
 6. In the Google Home app, go to **Works with Google Home**, choose your test integration, and sign in to Home Assistant. Google manages the test integration and Home Assistant manages your sign-in.
@@ -60,4 +76,4 @@ The tests run against a temporary Home Assistant configuration and use generated
 
 ## Releases
 
-Changes merged to `main` are published as versioned GitHub releases. HACS lists the releases when you download or upgrade Google Home Bridge. Each release increases the patch version and carries the same version in the Home Assistant manifest. To start a new minor or major version, set a higher version in the manifest before merging.
+Changes merged to `main` are published as versioned GitHub releases. The Marketplace offers new versions under **Settings → Updates**. Each release increases the patch version and carries the same version in the Home Assistant manifest. To start a new minor or major version, set a higher version in the manifest before merging.
