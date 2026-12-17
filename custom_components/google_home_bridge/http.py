@@ -7,6 +7,7 @@ from aiohttp import web
 from homeassistant.auth.permissions.const import POLICY_CONTROL, POLICY_READ
 from homeassistant.components.google_assistant.const import (
     ERR_DEVICE_OFFLINE,
+    GOOGLE_ASSISTANT_API_ENDPOINT,
     SOURCE_CLOUD,
 )
 from homeassistant.components.google_assistant.smart_home import async_handle_message
@@ -23,7 +24,7 @@ from homeassistant.util.hass_dict import HassKey
 from .bridge import BridgeConfig
 from .const import DOMAIN, FULFILLMENT_PATH
 
-DATA_BRIDGE: HassKey[tuple[BridgeConfig, str]] = HassKey(DOMAIN)
+DATA_BRIDGE: HassKey[BridgeConfig] = HassKey(DOMAIN)
 
 
 def filter_targets(
@@ -66,15 +67,19 @@ class GoogleBridgeView(HomeAssistantView):
     name = f"api:{DOMAIN}"
     requires_auth = True
 
+    def __init__(self, *, serve_legacy_endpoint: bool) -> None:
+        """Keep existing Google projects on their original URL after cutover."""
+        if serve_legacy_endpoint:
+            self.extra_urls = [GOOGLE_ASSISTANT_API_ENDPOINT]
+
     async def post(self, request: web.Request) -> web.Response:
         """Dispatch Google intents to Core, honoring the bridge's exposure policy."""
         hass: HomeAssistant = request.app[KEY_HASS]
-        if (runtime := hass.data.get(DATA_BRIDGE)) is None:
+        if (config := hass.data.get(DATA_BRIDGE)) is None:
             raise web.HTTPServiceUnavailable
-        config, client_id = runtime
         token_id = request.get(KEY_HASS_REFRESH_TOKEN_ID)
         token = hass.auth.async_get_refresh_token(token_id) if token_id else None
-        if token is None or token.client_id != client_id:
+        if token is None or token.client_id != config.client_id:
             raise web.HTTPForbidden
         user = request[KEY_HASS_USER]
 

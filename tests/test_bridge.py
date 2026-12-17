@@ -27,6 +27,7 @@ PROJECT = "bridge-test"
 ORIGIN = "https://example.com"
 GOOGLE_CLIENT = f"https://oauth-redirect.googleusercontent.com/r/{PROJECT}"
 PATH = f"/api/{DOMAIN}"
+LEGACY_PATH = "/api/google_assistant"
 CONFIG_DIR = Path(__file__).resolve().parents[1]
 LAMP = "light.kitchen"
 BLOCKED = "light.private"
@@ -45,10 +46,7 @@ class TestBridge(IsolatedAsyncioTestCase):
             self.config_dir / "custom_components",
             ignore=shutil.ignore_patterns("__pycache__"),
         )
-        self.hass = HomeAssistant(directory.name)
-        loader.async_setup(self.hass)
-        self.hass.config.skip_pip = True
-        self.addAsyncCleanup(self.hass.async_stop, force=True)
+        self.new_hass()
         self.key = {
             "type": "service_account",
             "project_id": PROJECT,
@@ -63,6 +61,12 @@ class TestBridge(IsolatedAsyncioTestCase):
             )
             .decode(),
         }
+
+    def new_hass(self) -> None:
+        self.hass = HomeAssistant(str(self.config_dir))
+        loader.async_setup(self.hass)
+        self.hass.config.skip_pip = True
+        self.addAsyncCleanup(self.hass.async_stop, force=True)
 
     async def start_core(self, yaml_config=None) -> TestClient:
         config = {"http": {}}
@@ -370,3 +374,117 @@ class TestBridge(IsolatedAsyncioTestCase):
         )
         await self.hass.async_block_till_done()
         self.assertEqual(self.hass.states.get(connection).state, "waiting_for_link")
+
+    async def test_yaml_cutover_keeps_endpoint_and_existing_google_link(self) -> None:
+        client = await self.start_core(
+            {
+                "project_id": PROJECT,
+                "service_account": self.key,
+                "report_state": False,
+                "exposed_domains": ["cover", "switch", "climate", "light"],
+                "entity_config": {BLOCKED: {"expose": False}},
+            }
+        )
+        self.hass.states.async_set(LAMP, "off")
+        self.hass.states.async_set(BLOCKED, "off")
+        await self.hass.async_block_till_done()
+
+        flow = await self.configure("existing_yaml")
+        manager = self.hass.config_entries.flow
+        await manager.async_configure(flow["flow_id"], {})
+        result = await manager.async_configure(flow["flow_id"], {})
+        entry_id = result["result"].entry_id
+        await client.start_server()
+
+        user = await self.hass.auth.async_create_user("Existing Google Home user")
+        token = await self.hass.auth.async_create_refresh_token(user, GOOGLE_CLIENT)
+        headers = {
+            "Authorization": f"Bearer {self.hass.auth.async_create_access_token(token)}"
+        }
+        sync = {"requestId": "before", "inputs": [{"intent": "action.devices.SYNC"}]}
+        response = await client.post(LEGACY_PATH, json=sync, headers=headers)
+        self.assertEqual(response.status, 200)
+        previous = (await response.json())["payload"]
+        agent_user = previous["agentUserId"]
+        self.assertEqual([device["id"] for device in previous["devices"]], [LAMP])
+        self.assertFalse(result["result"].runtime_data.async_get_agent_users())
+
+        other_headers = await self.bearer(
+            "https://oauth-redirect.googleusercontent.com/r/another-project"
+        )
+        response = await client.post(LEGACY_PATH, json=sync, headers=other_headers)
+        self.assertEqual(response.status, 200)
+        other_user = (await response.json())["payload"]["agentUserId"]
+
+        # Cut over with the YAML block removed, the bridge entry and auth kept,
+        # and no new SYNC from Google yet.
+        await client.close()
+        await self.hass.async_stop(force=True)
+        self.new_hass()
+        client = await self.start_core()
+        await client.start_server()
+        self.hass.states.async_set(LAMP, "off")
+        self.hass.states.async_set(BLOCKED, "off")
+        entry = self.hass.config_entries.async_get_known_entry(entry_id)
+        self.assertIs(entry.state, ConfigEntryState.LOADED)
+
+        query = {
+            "requestId": "after",
+            "inputs": [
+                {
+                    "intent": "action.devices.QUERY",
+                    "payload": {"devices": [{"id": LAMP}, {"id": BLOCKED}]},
+                }
+            ],
+        }
+        response = await client.post(LEGACY_PATH, json=query, headers=headers)
+        linked_users = entry.runtime_data.async_get_agent_users()
+        self.assertEqual((response.status, set(linked_users)), (200, {agent_user}))
+        self.assertNotIn(other_user, linked_users)
+        states = (await response.json())["payload"]["devices"]
+        self.assertEqual(states[BLOCKED], {"online": False})
+        self.assertFalse(states[LAMP]["on"])
+        self.assertEqual(
+            (await client.post(LEGACY_PATH, json=query, headers=other_headers)).status,
+            403,
+        )
+
+        refreshed = await client.post(
+            "/auth/token",
+            data={
+                "grant_type": "refresh_token",
+                "refresh_token": token.token,
+                "client_id": GOOGLE_CLIENT,
+            },
+        )
+        self.assertEqual(refreshed.status, 200)
+        access_token = (await refreshed.json())["access_token"]
+        self.assertEqual(
+            (
+                await client.post(
+                    PATH,
+                    json=query,
+                    headers={"Authorization": f"Bearer {access_token}"},
+                )
+            ).status,
+            200,
+        )
+        with patch.object(
+            type(entry.runtime_data),
+            "_async_request_sync_devices",
+            new_callable=AsyncMock,
+            return_value=200,
+        ) as request_sync:
+            await self.hass.services.async_call(DOMAIN, "request_sync", blocking=True)
+            request_sync.assert_awaited_once_with(agent_user)
+
+        # Once migrated, an unlink stays unlinked even though the old native
+        # Google Home store still contains the agent ID.
+        disconnect = {
+            "requestId": "unlink",
+            "inputs": [{"intent": "action.devices.DISCONNECT"}],
+        }
+        response = await client.post(LEGACY_PATH, json=disconnect, headers=headers)
+        self.assertEqual(response.status, 200)
+        self.assertTrue(await self.hass.config_entries.async_reload(entry_id))
+        self.assertFalse(entry.runtime_data.async_get_agent_users())

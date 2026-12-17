@@ -56,7 +56,9 @@ This example shows the wizard importing an existing Google Home YAML setup.
 
 Keep your existing `google_assistant:` configuration in place while setting up the bridge. Choose **Import the current Google Home YAML setup** to use the project ID from your existing configuration. If Home Assistant has loaded your YAML, the form copies the service account, state reporting setting, exposed categories, and individual exclusions. It also preserves custom names, aliases, and room hints.
 
-Review the entity selections, then update the cloud fulfillment URL in your existing Google project to the URL shown in the wizard. Its path is `/api/google_home_bridge`. Ask Google to sync devices or relink the test integration in the Google Home app if needed. Once you confirm the bridge works, remove the old `google_assistant:` block and restart Home Assistant.
+Review the entity selections and finish the wizard. Keep the same Google project and Home Assistant address. You can leave the cloud fulfillment URL ending in `/api/google_assistant`. If you've already switched it to `/api/google_home_bridge`, that URL also works.
+
+Remove the old `google_assistant:` block and restart Home Assistant. The bridge picks up the original URL and any active account link for the same project. Open the bridge's device page and check **Connection status**, then press **Sync devices** to refresh the device list. If the status shows **Waiting for link**, link the integration from the Google Home app.
 
 If you need to roll back, restore the YAML and set the Google fulfillment URL back to `/api/google_assistant`.
 
