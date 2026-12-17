@@ -119,14 +119,15 @@ class TestBridge(IsolatedAsyncioTestCase):
 
         self.hass.services.async_register("light", "turn_on", turn_on)
         result = await self.configure("existing_yaml", project_id=None)
-        self.assertEqual(result.get("step_id"), "exposure", result.get("reason"))
-        self.assertEqual(result["data_schema"]({})["excluded_entities"], [BLOCKED])
+        self.assertEqual(result.get("step_id"), "link", result.get("reason"))
         manager = self.hass.config_entries.flow
-        result = await manager.async_configure(result["flow_id"], {})
         self.assertEqual(result["description_placeholders"]["client_id"], GOOGLE_CLIENT)
         self.assertEqual(
             result["description_placeholders"]["fulfillment_url"], ORIGIN + PATH
         )
+        result = await manager.async_configure(result["flow_id"], {})
+        self.assertEqual(result["step_id"], "exposure")
+        self.assertEqual(result["data_schema"]({})["excluded_entities"], [BLOCKED])
         result = await manager.async_configure(result["flow_id"], {})
         self.assertEqual(result["type"], FlowResultType.CREATE_ENTRY)
         entry = result["result"]
@@ -251,6 +252,33 @@ class TestBridge(IsolatedAsyncioTestCase):
         self.assertEqual(entry.data["external_url"], "https://new.example.com")
         self.assertTrue(credential_file.exists())
 
+    async def test_linking_details_before_pasted_credentials(self) -> None:
+        await self.start_core()
+        result = await self.configure("paste")
+        manager = self.hass.config_entries.flow
+        self.assertEqual(result["step_id"], "link")
+        self.assertEqual(result["description_placeholders"]["client_id"], GOOGLE_CLIENT)
+        self.assertEqual(
+            result["description_placeholders"]["authorize_url"], ORIGIN + "/auth/authorize"
+        )
+        self.assertEqual(
+            result["description_placeholders"]["token_url"], ORIGIN + "/auth/token"
+        )
+
+        result = await manager.async_configure(result["flow_id"], {})
+        self.assertEqual(result["step_id"], "credentials")
+        result = await manager.async_configure(
+            result["flow_id"], {"service_account_json": "invalid JSON"}
+        )
+        self.assertEqual(result["errors"]["base"], "invalid_service_account")
+        result = await manager.async_configure(
+            result["flow_id"], {"service_account_json": json.dumps(self.key)}
+        )
+        self.assertEqual(result["step_id"], "exposure")
+        result = await manager.async_configure(result["flow_id"], {})
+        self.assertEqual(result["type"], FlowResultType.CREATE_ENTRY)
+        self.assertIs(result["result"].state, ConfigEntryState.LOADED)
+
     async def test_secrets_yaml_is_resolved_without_copying_key(self) -> None:
         await self.start_core()
         secrets_file = self.config_dir / "secrets.yaml"
@@ -265,6 +293,9 @@ class TestBridge(IsolatedAsyncioTestCase):
 
         result = await self.configure("secrets_yaml")
         manager = self.hass.config_entries.flow
+        self.assertEqual(result["step_id"], "link")
+        result = await manager.async_configure(result["flow_id"], {})
+        self.assertEqual(result["step_id"], "credentials")
         result = await manager.async_configure(
             result["flow_id"], {"secret_name": "missing"}
         )
@@ -277,7 +308,6 @@ class TestBridge(IsolatedAsyncioTestCase):
             result["flow_id"], {"secret_name": "bridge_key"}
         )
         self.assertEqual(result["step_id"], "exposure")
-        result = await manager.async_configure(result["flow_id"], {})
         result = await manager.async_configure(result["flow_id"], {})
         entry = result["result"]
         self.assertIs(entry.state, ConfigEntryState.LOADED)
