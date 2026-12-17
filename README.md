@@ -1,3 +1,5 @@
+<img src="custom_components/google_home_bridge/brand/icon.png" alt="Google Home logo" width="112" height="112">
+
 # Google Home Bridge
 
 Connect Home Assistant to Google Assistant through your own Google Cloud project. Set up account linking from Home Assistant and choose what Google Home can see and control using Home Assistant's entity pickers.
@@ -33,6 +35,22 @@ Download and extract the **Source code (zip)** from the [latest release](https:/
 4. Choose the entity types to expose, such as **Covers and blinds**, **Switches**, **Climate devices**, and **Lights**. Add exceptions under **Never expose**. Use **Always expose** to add individual entities from other categories. Exclusions take priority. New setups start with empty selections.
 5. Copy the OAuth client ID, authorization URL, token URL, and cloud fulfillment URL shown in Home Assistant into the Google Console. Add the scopes `email` and `name`, set an alphanumeric client secret in Google's console, and leave HTTP Basic authentication off. Save the project and enable testing, then finish the Home Assistant form.
 6. In the Google Home app, go to **Works with Google Home**, choose your test integration, and sign in to Home Assistant. Google manages the test integration and Home Assistant manages your sign-in.
+
+### Setup screenshots
+
+This example shows the wizard importing an existing Google Home YAML setup.
+
+**Project and credentials**
+
+![Home Assistant setup showing the demo Google Cloud project, public URL, and the option to import an existing YAML setup](docs/setup/setup-project.png)
+
+**Device exposure**
+
+![Home Assistant setup showing climate devices, covers, lights, and switches selected, with the Workbench switch excluded](docs/setup/setup-exposure.png)
+
+**Google account linking**
+
+![Home Assistant setup showing the example OAuth client ID, authorization URL, token URL, and cloud fulfillment URL](docs/setup/setup-google-linking.png)
 
 ## Switch from Google Home YAML
 
