@@ -9,6 +9,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 MANIFEST = "custom_components/google_home_bridge/manifest.json"
+WORKFLOW = ".github/workflows/hacs-release.yml"
 VERSION = r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
 TAG = re.compile(f"v{VERSION}")
 RELEASE_AUTHOR = (
@@ -98,7 +99,6 @@ def run(publish):
         for tag in git("tag", "--list", "v*").splitlines()
         if (match := TAG.fullmatch(tag))
     ]
-    revisions = history[-1:]
     previous = None
 
     if tags:
@@ -117,6 +117,21 @@ def run(publish):
         revisions = history[history.index(source) + 1 :]
         if publish:
             publish_release(tag)
+    else:
+        first = (
+            git(
+                "log",
+                "-1",
+                "--first-parent",
+                "--diff-filter=A",
+                "--format=%H",
+                "HEAD",
+                "--",
+                WORKFLOW,
+            )
+            or history[-1]
+        )
+        revisions = history[history.index(first) :]
 
     for source in revisions:
         manifest = manifest_at(source)
