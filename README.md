@@ -71,6 +71,7 @@ Press **Sync devices** to ask Google Home to refresh the list. It also runs as t
 ## Manage exposure and credentials
 
 - **Change which devices Google can use** from **Settings → Devices & services → Google Home → Configure**. The bridge requests a sync for linked accounts when settings change.
+- **Correct the Google Cloud project ID** under **Reconfigure**. Use the ID after `/r/` in the test integration's OAuth Client ID. Your device selections stay in place. After saving, check **Connection status** and reconnect the test integration in the Google Home app if it shows **Waiting for Google Home to link**.
 - **Rotate credentials or change the public URL** from the integration's **Reconfigure** menu. If the URL changes, update Google's console with the new endpoints shown in the wizard.
 - **Paste a JSON key** to save it in an owner-only Home Assistant storage file. The key and optional secure-device PIN stay out of the integration's config entry and are never shown again in setup.
 - **Use `secrets.yaml`** to keep the key in Home Assistant's YAML secrets file. Add a named mapping like the one below, then select **Use an existing secrets.yaml key** and enter its name. You can also store the entire JSON as a YAML block string. The bridge reads the named entry when it loads. After updating the file, reload the integration.

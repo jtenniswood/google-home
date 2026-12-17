@@ -25,6 +25,7 @@ from .const import (
     CONF_CREDENTIAL_ID,
     CONF_EXCLUDED_ENTITIES,
     CONF_INCLUDED_ENTITIES,
+    CONF_ORIGINAL_PROJECT_ID,
     DOMAIN,
 )
 from .credentials import InvalidCredentials, async_load_credentials, credentials_store
@@ -90,6 +91,9 @@ async def async_setup_entry(
             CONF_ENTITY_CONFIG: entity_config,
             **credentials,
         },
+        original_project_id=entry.data.get(
+            CONF_ORIGINAL_PROJECT_ID, entry.data[CONF_PROJECT_ID]
+        ),
     )
     await config.async_initialize()
     entry.runtime_data = config

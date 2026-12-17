@@ -15,8 +15,8 @@
         }
       },
       "reconfigure": {
-        "title": "Update the Home Assistant URL or key",
-        "description": "Use the same Google project. If you only need to change exposure or state reporting, open the integration options.",
+        "title": "Update your Google Home settings",
+        "description": "Use the project ID after `/r/` in the OAuth Client ID of your Google Home test integration. You can correct the project ID, update your Home Assistant URL, or replace the service account key. Your device selections are kept.",
         "data": {
           "project_id": "Google Cloud project ID",
           "external_url": "Public Home Assistant URL",
@@ -55,7 +55,6 @@
     },
     "error": {
       "invalid_project_id": "Enter a valid Google Cloud project ID.",
-      "different_project": "Use the project ID shown when this form opened.",
       "invalid_external_url": "Enter your public HTTPS Home Assistant origin, with no path or query.",
       "invalid_service_account": "Enter a valid Google service account JSON key with an RSA private key.",
       "project_mismatch": "The service account JSON belongs to a different Google Cloud project.",

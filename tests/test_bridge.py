@@ -20,6 +20,7 @@ from homeassistant.const import STATE_UNKNOWN
 from homeassistant.core import Context, HomeAssistant, ServiceCall
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import ServiceValidationError, Unauthorized
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
 DOMAIN = "google_home_bridge"
@@ -284,6 +285,19 @@ class TestBridge(IsolatedAsyncioTestCase):
         self.assertFalse(
             list((self.config_dir / ".storage").glob(f"{DOMAIN}.credentials.*"))
         )
+        repair = await manager.async_init(
+            DOMAIN, context={"source": "reconfigure", "entry_id": entry.entry_id}
+        )
+        repair = await manager.async_configure(
+            repair["flow_id"],
+            {
+                "project_id": "another-project",
+                "external_url": ORIGIN,
+                "credential_source": "keep",
+            },
+        )
+        self.assertEqual(repair["errors"]["base"], "project_mismatch")
+        self.assertEqual(entry.data["project_id"], PROJECT)
 
     async def test_connection_status_and_sync_button(self) -> None:
         client = await self.start_core(
@@ -488,3 +502,90 @@ class TestBridge(IsolatedAsyncioTestCase):
         self.assertEqual(response.status, 200)
         self.assertTrue(await self.hass.config_entries.async_reload(entry_id))
         self.assertFalse(entry.runtime_data.async_get_agent_users())
+
+    async def test_reconfigure_corrects_project_and_keeps_exposure(self) -> None:
+        client = await self.start_core(
+            {
+                "project_id": PROJECT,
+                "service_account": {**self.key, "project_id": "key-owner"},
+                "exposed_domains": ["cover", "switch", "climate", "light"],
+                "entity_config": {BLOCKED: {"expose": False}},
+            }
+        )
+        self.hass.states.async_set(LAMP, "off")
+        self.hass.states.async_set(BLOCKED, "off")
+        setup = await self.configure("existing_yaml")
+        flows = self.hass.config_entries.flow
+        await flows.async_configure(setup["flow_id"], {})
+        result = await flows.async_configure(setup["flow_id"], {})
+        entry = result["result"]
+        stored_key = entry.data["credential_id"]
+        devices = dr.async_get(self.hass)
+        original_device_ids = [
+            device.id
+            for device in dr.async_entries_for_config_entry(devices, entry.entry_id)
+        ]
+        self.assertEqual(len(original_device_ids), 1)
+        await client.start_server()
+
+        target_project = "bridge-corrected"
+        target_client_id = (
+            f"https://oauth-redirect.googleusercontent.com/r/{target_project}"
+        )
+        original_headers = await self.bearer()
+        sync = {"requestId": "sync", "inputs": [{"intent": "action.devices.SYNC"}]}
+        previous = await client.post(PATH, json=sync, headers=original_headers)
+        self.assertEqual(previous.status, 200)
+        previous_payload = (await previous.json())["payload"]
+        self.assertEqual(
+            [device["id"] for device in previous_payload["devices"]], [LAMP]
+        )
+        user = await self.hass.auth.async_get_user(previous_payload["agentUserId"])
+        token = await self.hass.auth.async_create_refresh_token(user, target_client_id)
+        access_token = self.hass.auth.async_create_access_token(token)
+        corrected_headers = {"Authorization": f"Bearer {access_token}"}
+        self.assertIsNotNone(entry.runtime_data.last_google_sync)
+        self.assertEqual(
+            (await client.post(PATH, json=sync, headers=corrected_headers)).status, 403
+        )
+
+        repair = await flows.async_init(
+            DOMAIN, context={"source": "reconfigure", "entry_id": entry.entry_id}
+        )
+        repair = await flows.async_configure(
+            repair["flow_id"],
+            {
+                "project_id": target_project,
+                "external_url": ORIGIN,
+                "credential_source": "keep",
+            },
+        )
+        self.assertEqual(repair["step_id"], "link", repair.get("errors"))
+        self.assertEqual(
+            repair["description_placeholders"]["client_id"], target_client_id
+        )
+        result = await flows.async_configure(repair["flow_id"], {})
+        self.assertEqual(result["reason"], "reconfigure_successful")
+        await self.hass.async_block_till_done()
+        self.assertIs(entry.state, ConfigEntryState.LOADED)
+        self.assertEqual(entry.data["project_id"], target_project)
+        self.assertEqual(entry.data["credential_id"], stored_key)
+        self.assertEqual(entry.options["excluded_entities"], [BLOCKED])
+        self.assertEqual(
+            [
+                device.id
+                for device in dr.async_entries_for_config_entry(devices, entry.entry_id)
+            ],
+            original_device_ids,
+        )
+        self.assertFalse(entry.runtime_data.async_get_agent_users())
+        self.assertIsNone(entry.runtime_data.last_google_sync)
+        self.assertEqual(
+            (await client.post(PATH, json=sync, headers=original_headers)).status, 403
+        )
+
+        current = await client.post(PATH, json=sync, headers=corrected_headers)
+        self.assertEqual(current.status, 200)
+        payload = (await current.json())["payload"]
+        self.assertEqual([device["id"] for device in payload["devices"]], [LAMP])
+        self.assertEqual(entry.runtime_data.connection_status, "linked")

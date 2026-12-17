@@ -36,6 +36,21 @@ class LinkedUsers(GoogleConfigStore):
 
     _STORAGE_KEY = f"{DOMAIN}.linked_users"
 
+    async def async_initialize_for_project(
+        self, project_id: str, original_project_id: str
+    ) -> None:
+        """Keep link status scoped to the currently configured Google project."""
+        await self.async_initialize()
+        stored_project_id = self._data.get(CONF_PROJECT_ID)
+        if stored_project_id == project_id:
+            return
+        if (stored_project_id or original_project_id) != project_id:
+            self.agent_user_ids.clear()
+            for key in ("sync_error", "last_google_sync", "yaml_links_migrated"):
+                self._data.pop(key, None)
+        self._data[CONF_PROJECT_ID] = project_id
+        await self.async_flush()
+
     @property
     def last_google_sync(self) -> datetime | None:
         """Read the last successful Google discovery response time."""
@@ -97,13 +112,16 @@ class BridgeConfig(GoogleConfig):
 
     _store: LinkedUsers
 
-    def __init__(self, hass: HomeAssistant, config: ConfigType) -> None:
+    def __init__(
+        self, hass: HomeAssistant, config: ConfigType, *, original_project_id: str
+    ) -> None:
         """Describe the bridge service in the integration's device list."""
         super().__init__(hass, config)
         self._active = True
+        self._original_project_id = original_project_id
         self.client_id = f"{GOOGLE_CLIENT_ID_PREFIX}{config[CONF_PROJECT_ID]}"
         self.device_info = DeviceInfo(
-            identifiers={(DOMAIN, config[CONF_PROJECT_ID])},
+            identifiers={(DOMAIN, original_project_id)},
             name="Google Home",
             entry_type=DeviceEntryType.SERVICE,
         )
@@ -111,7 +129,9 @@ class BridgeConfig(GoogleConfig):
     async def async_initialize(self) -> None:
         """Start cloud fulfillment without registering Core's local webhooks."""
         self._store = LinkedUsers(self.hass)
-        await self._store.async_initialize()
+        await self._store.async_initialize_for_project(
+            self._config[CONF_PROJECT_ID], self._original_project_id
+        )
         if CORE_YAML_CONFIG not in self.hass.data:
             await self._store.async_import_yaml_links(self.client_id)
         await AbstractConfig.async_initialize(self)
@@ -171,6 +191,11 @@ class BridgeConfig(GoogleConfig):
         if self._active:
             self._store.async_update_sync_status(None, discovery=True)
             async_dispatcher_send(self.hass, SIGNAL_STATUS_UPDATED)
+
+    async def async_connect_agent_user(self, agent_user_id: str) -> None:
+        """Record discoveries for the active project instance."""
+        if self._active:
+            await super().async_connect_agent_user(agent_user_id)
 
     async def async_disconnect_agent_user(self, agent_user_id: str) -> None:
         """Refresh status when a Google link is removed or rejected by HomeGraph."""
