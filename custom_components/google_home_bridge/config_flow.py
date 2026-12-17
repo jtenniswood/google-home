@@ -1,6 +1,7 @@
 """Set up Google Home account linking and entity exposure in Home Assistant."""
 
 import re
+import secrets
 from collections.abc import Mapping
 from typing import Any
 from urllib.parse import urlsplit
@@ -160,6 +161,7 @@ class GoogleHomeBridgeFlow(ConfigFlow, domain=DOMAIN):
         self._options: dict[str, Any] = {}
         self._credentials: dict[str, Any] | None = None
         self._keep_credentials = False
+        self._client_secret = secrets.token_hex(16)
 
     @staticmethod
     @callback
@@ -389,6 +391,7 @@ class GoogleHomeBridgeFlow(ConfigFlow, domain=DOMAIN):
             data_schema=probatio.Schema({}),
             description_placeholders={
                 "client_id": f"{GOOGLE_CLIENT_ID_PREFIX}{project_id}",
+                "client_secret": self._client_secret,
                 "authorize_url": f"{origin}/auth/authorize",
                 "token_url": f"{origin}/auth/token",
                 "fulfillment_url": f"{origin}{FULFILLMENT_PATH}",

@@ -258,6 +258,8 @@ class TestBridge(IsolatedAsyncioTestCase):
         manager = self.hass.config_entries.flow
         self.assertEqual(result["step_id"], "link")
         self.assertEqual(result["description_placeholders"]["client_id"], GOOGLE_CLIENT)
+        client_secret = result["description_placeholders"]["client_secret"]
+        self.assertRegex(client_secret, r"^[a-zA-Z0-9]{32}$")
         self.assertEqual(
             result["description_placeholders"]["authorize_url"], ORIGIN + "/auth/authorize"
         )
@@ -277,7 +279,21 @@ class TestBridge(IsolatedAsyncioTestCase):
         self.assertEqual(result["step_id"], "exposure")
         result = await manager.async_configure(result["flow_id"], {})
         self.assertEqual(result["type"], FlowResultType.CREATE_ENTRY)
-        self.assertIs(result["result"].state, ConfigEntryState.LOADED)
+        entry = result["result"]
+        self.assertIs(entry.state, ConfigEntryState.LOADED)
+        self.assertNotIn("client_secret", entry.data)
+
+        result = await manager.async_init(
+            DOMAIN, context={"source": "reconfigure", "entry_id": entry.entry_id}
+        )
+        result = await manager.async_configure(
+            result["flow_id"],
+            {"project_id": PROJECT, "external_url": ORIGIN, "credential_source": "keep"},
+        )
+        self.assertEqual(result["step_id"], "link")
+        self.assertNotEqual(
+            result["description_placeholders"]["client_secret"], client_secret
+        )
 
     async def test_secrets_yaml_is_resolved_without_copying_key(self) -> None:
         await self.start_core()
